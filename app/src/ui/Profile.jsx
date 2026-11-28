@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { CIRCLES, CIRCLE_LABEL, CRM_EDITS_TYPE, crmFor, profileOf, setField, addTag, removeTag, markFact, addNote, removeNote, keepCard, sinceText } from '../crm.js'
+import { CIRCLES, CIRCLE_LABEL, CRM_EDITS_TYPE, tagSuggestions, crmFor, profileOf, setField, addTag, removeTag, markFact, addNote, removeNote, keepCard, sinceText } from '../crm.js'
 import { requestChange } from './PhoneBook.jsx'
 
 const FIELD_NAME = { org: 'Company', title: 'Job title' }
@@ -7,7 +7,7 @@ const FIELD_NAME = { org: 'Company', title: 'Job title' }
 // The "Profile" part of a contact page: how you know them, how close you are, where they
 // work, what you've learned. Suggestions come from the nightly read of your chats; anything
 // you set wins, and "why" teaches the next suggestions.
-export default function Profile({ ctx, item }) {
+export default function Profile({ ctx, item, children }) {
   const { client, crm } = ctx
   const entry = crmFor(crm, item)
   const cid = entry?.cid || [...item.rooms].sort()[0]
@@ -18,6 +18,7 @@ export default function Profile({ ctx, item }) {
   const [why, setWhy] = useState('')
   const [strength, setStrength] = useState(p.strength ?? 50)
   const [tag, setTag] = useState('')
+  const [tagFocus, setTagFocus] = useState(false)
   const [note, setNote] = useState('')
   const [factMenu, setFactMenu] = useState(null)
   useEffect(() => { setStrength(p.strength ?? 50) }, [p.strength])
@@ -82,11 +83,28 @@ export default function Profile({ ctx, item }) {
 
         <div className="profile-label">Tags</div>
         <div className="tag-chips">
-          {p.tags.map((t) => <span key={t} className="chip tag-chip">{t}<button aria-label={`Remove ${t}`} onClick={() => save(removeTag(edits, cid, item.name, t))}>×</button></span>)}
+          {p.tags.map((t) => {
+            const sugg = p.learnedTags.includes(t)
+            return (
+              <span key={t} className={`chip tag-chip ${sugg ? 'suggested' : ''}`} title={sugg ? 'Suggested from your chats: tap to keep' : undefined}>
+                <span onClick={() => sugg && save(addTag(edits, cid, item.name, t))}>{t}</span>
+                <button aria-label={`Remove ${t}`} onClick={() => save(removeTag(edits, cid, item.name, t))}>×</button>
+              </span>
+            )
+          })}
           <input className="tag-input" placeholder="+ tag (tennis, school…)" value={tag} onChange={(e) => setTag(e.target.value)} enterKeyHint="done"
-            onKeyDown={(e) => { if (e.key === 'Enter' && tag.trim()) { save(addTag(edits, cid, item.name, tag)); setTag('') } }}
-            onBlur={() => { if (tag.trim()) { save(addTag(edits, cid, item.name, tag)); setTag('') } }} />
+            onFocus={() => setTagFocus(true)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && tag.trim()) { save(addTag(edits, cid, item.name, tagSuggestions(crm, edits, tag, p.tags).find((x) => x === tag.trim().toLowerCase()) || tag)); setTag('') } }}
+            onBlur={() => setTimeout(() => setTagFocus(false), 200)} />
         </div>
+        {tagFocus && (() => {
+          const offer = tagSuggestions(crm, edits, tag, p.tags)
+          return offer.length > 0 && (
+            <div className="tag-offer">
+              {offer.map((t) => <button key={t} className="chip" onMouseDown={(e) => e.preventDefault()} onClick={() => { save(addTag(edits, cid, item.name, t)); setTag('') }}>+ {t}</button>)}
+            </div>
+          )
+        })()}
 
         <div className="profile-grid">
           <Field label="How you met" value={p.met} placeholder="school, work at…, tennis club" onSave={(v) => set('met', v)} />
@@ -110,6 +128,7 @@ export default function Profile({ ctx, item }) {
             </div>
           </div>
         ))}
+        {children}
         {err && <p className="error">{err}</p>}
       </div>
 

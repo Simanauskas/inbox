@@ -56,3 +56,9 @@ test('directory lists people only, with their card', () => {
   const model = { items: [{ kind: 'person', key: 'p:1', name: 'A', rooms: ['!y', '!x'], contact: { id: 'https://c/1.vcf' } }, { kind: 'group', key: 'r:!g', name: 'G', rooms: ['!g'] }] }
   assert.deepEqual(directoryFrom(model), [{ key: 'p:1', name: 'A', rooms: ['!x', '!y'], href: 'https://c/1.vcf' }])
 })
+
+test('partner and former colleague are read as family and colleague', () => {
+  const p = profileOf({ cid: 'x', learned: { circle: 'partner' } }, {})
+  assert.equal(p.circle, 'family')
+  assert.equal(profileOf({ cid: 'x', learned: { circle: 'former colleague' } }, {}).circle, 'colleague')
+})

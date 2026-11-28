@@ -51,11 +51,12 @@ CONTACTS = "fit.simas.inbox.contacts"
 AUTOREQ = "fit.simas.inbox.contact_requests_auto"
 RESULTS = "fit.simas.inbox.contact_results"
 
-CIRCLES = ["partner", "family", "close friend", "friend", "colleague", "former colleague", "client", "acquaintance", "service"]
-# iCloud groups (partner and service get none)
+CIRCLES = ["family", "close friend", "friend", "colleague", "client", "acquaintance", "service"]
+OLD_CIRCLE = {"partner": "family", "former colleague": "colleague"}  # merged circles
+# iCloud groups (service gets none)
 GROUP_OF = {"family": "Family", "close friend": "Close friends", "friend": "Friends", "colleague": "Colleagues",
-            "former colleague": "Former colleagues", "client": "Clients", "acquaintance": "Acquaintances"}
-SEED_CIRCLE = {"partner": "partner", "family": "family", "close friend": "close friend", "friend": "friend",
+            "client": "Clients", "acquaintance": "Acquaintances"}
+SEED_CIRCLE = {"partner": "family", "family": "family", "close friend": "close friend", "friend": "friend",
                "tennis": "friend", "sport": "friend", "work": "colleague", "client": "client", "service": "service",
                "other": "acquaintance"}
 NOTE_MARK = "— Inbox —"
@@ -249,7 +250,7 @@ Update the notes and output ONLY JSON:
  "circle": one of %(circles)s,
  "strength": 0-100 (how close they are: 100 = partner/mother; ~90 = best friends of 20 years;
              ~75 = new but strong friends; ~50 = friends seen now and then; ~25 = acquaintance;
-             ~5 = service/one-off),
+             ~5 = service/one-off; partner and parents are "family"; current and past colleagues are both "colleague"),
  "reason": "why that circle and strength, max 160 characters",
  "tags": ["short lowercase interests or contexts they share with Simas, e.g. tennis, neighbours, school"],
  "met": {"how": "how they know each other, short", "since": year or null, "via": "person or place, or empty"},
@@ -375,7 +376,7 @@ def seed(c, people, edits_people):
     return n
 
 
-BASE = {"partner": 95, "family": 75, "close friend": 80, "friend": 50, "colleague": 35, "former colleague": 25,
+BASE = {"family": 75, "close friend": 80, "friend": 50, "colleague": 30,
         "client": 25, "acquaintance": 15, "service": 3}
 
 
@@ -408,6 +409,7 @@ def final(person, e):
     """His value if he set one, else the learned one."""
     l = person.get("learned") or {}
     f = {k: e.get(k) if e.get(k) not in (None, "") else l.get(k) for k in ("circle", "strength", "summary")}
+    f["circle"] = OLD_CIRCLE.get(f["circle"], f["circle"])
     work = l.get("work") or {}
     f["company"] = e.get("company") if e.get("company") is not None else work.get("company")
     f["role"] = e.get("role") if e.get("role") is not None else work.get("role")
@@ -467,7 +469,8 @@ def icloud(c, people_out, edits, contacts_by_href):
             changes["note"] = note
         p["card"] = {"conflicts": conflicts}
         # groups only once he has set or confirmed the circle (suggestions stay in Inbox)
-        groups = (sorted({GROUP_OF[e["circle"]]} if e.get("circle") in GROUP_OF else set())
+        mine = OLD_CIRCLE.get(e.get("circle"), e.get("circle"))
+        groups = (sorted({GROUP_OF[mine]} if mine in GROUP_OF else set())
                   + sorted({t.capitalize() for t in f.get("tags") or []})) if e.get("circle") else []
         managed = sorted(set(GROUP_OF.values()) | set((sent.get(href) or {}).get("groups") or []) | set(groups))
         last = sent.get(href) or {}

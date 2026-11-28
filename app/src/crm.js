@@ -8,7 +8,9 @@ export const CRM_TYPE = 'fit.simas.inbox.crm'
 export const CRM_EDITS_TYPE = 'fit.simas.inbox.crm_edits'
 export const DIRECTORY_TYPE = 'fit.simas.inbox.directory'
 
-export const CIRCLES = ['partner', 'family', 'close friend', 'friend', 'colleague', 'former colleague', 'client', 'acquaintance', 'service']
+export const CIRCLES = ['family', 'close friend', 'friend', 'colleague', 'client', 'acquaintance', 'service']
+// one Colleague circle (current or past: the work fields say which); partner is Family
+const circleOf = (c) => (c === 'former colleague' ? 'colleague' : c === 'partner' ? 'family' : c || null)
 export const CIRCLE_LABEL = {
   partner: 'Partner', family: 'Family', 'close friend': 'Close friend', friend: 'Friend', colleague: 'Colleague',
   'former colleague': 'Former colleague', client: 'Client', acquaintance: 'Acquaintance', service: 'Service',
@@ -56,7 +58,7 @@ export function profileOf(entry, edits) {
     ...(e.notes || []).map((n, i) => ({ id: `mine-${i}`, text: n.text, ts: n.at, status: 'current', mine: true })),
   ].filter((f) => f.status !== 'wrong').sort((a, b) => (b.ts || 0) - (a.ts || 0))
   return {
-    circle: pick('circle', l.circle) || null,
+    circle: circleOf(pick('circle', l.circle)),
     strength: pick('strength', l.strength) ?? null,
     summary: l.summary || '',
     reason: l.reason || '',
@@ -68,7 +70,8 @@ export function profileOf(entry, edits) {
     industry: pick('industry', l.work?.industry) || '',
     pastWork: l.past_work || [],
     facts,
-    suggested: { circle: l.circle || null, strength: l.strength ?? null },
+    suggested: { circle: circleOf(l.circle), strength: l.strength ?? null },
+    learnedTags: (l.tags || []).filter((t) => !removed.has(t) && !(e.tags || []).includes(t)),
     mine: { circle: e.circle != null, strength: e.strength != null },
     stats: entry?.stats || {},
     conflicts: (entry?.card?.conflicts || []).filter((c) => (e.keepCard || {})[c.field] !== c.card),
@@ -201,4 +204,17 @@ export function allTags(crm, edits) {
   const n = new Map()
   for (const [cid, p] of Object.entries(crm?.people || {})) for (const t of profileOf({ cid, ...p }, edits).tags) n.set(t, (n.get(t) || 0) + 1)
   return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t)
+}
+
+// Tags to offer while typing: the ones he already uses (most used first), so "tennis" isn't
+// typed again as "Tennis" or "teniss".
+export function tagSuggestions(crm, edits, typed, have = []) {
+  const t = typed.trim().toLowerCase()
+  const counts = new Map()
+  for (const e of Object.values(edits?.people || {})) for (const x of e.tags || []) counts.set(x, (counts.get(x) || 0) + 3)
+  for (const p of Object.values(crm?.people || {})) for (const x of p.learned?.tags || []) counts.set(x, (counts.get(x) || 0) + 1)
+  return [...counts.entries()]
+    .filter(([x]) => !have.includes(x) && (!t || x.includes(t)))
+    .sort((a, b) => (t ? (b[0].startsWith(t) - a[0].startsWith(t)) : 0) || b[1] - a[1])
+    .map(([x]) => x).slice(0, 8)
 }

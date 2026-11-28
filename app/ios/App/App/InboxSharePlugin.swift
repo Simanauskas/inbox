@@ -2,6 +2,8 @@ import Foundation
 import Capacitor
 import Intents
 import UIKit
+import Photos
+import UniformTypeIdentifiers
 
 // Shared with the Share extension (same App Group).
 let inboxAppGroup = "group.fit.simas.inbox"
@@ -14,6 +16,10 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getPendingShare", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearShare", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "donate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recentPhotos", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "exportAssets", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manageLimitedPhotos", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     private var sharesDir: URL? {
@@ -53,5 +59,106 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
                                          serviceName: nil, sender: nil, attachments: nil)
         if let image = image { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
         INInteraction(intent: intent, response: nil).donate { _ in call.resolve() }
+    }
+
+    // --- Attach sheet (like Telegram): the newest photos and videos, straight away ---
+
+    // { status: authorized | limited | denied, items: [{ id, video, duration?, thumb (file path) }] }, newest first.
+    // Thumbnails are small JPEGs cached in tmp by asset id.
+    @objc func recentPhotos(_ call: CAPPluginCall) {
+        let limit = call.getInt("limit") ?? 90
+        let side = CGFloat(call.getInt("size") ?? 300)
+        PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+            guard status == .authorized || status == .limited else {
+                call.resolve(["status": "denied", "items": [] as [Any]])
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let opts = PHFetchOptions()
+                opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+                opts.fetchLimit = limit
+                opts.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d",
+                                             PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+                let assets = PHAsset.fetchAssets(with: opts)
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("InboxThumbs", isDirectory: true)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let ro = PHImageRequestOptions()
+                ro.isSynchronous = true
+                ro.deliveryMode = .highQualityFormat
+                ro.resizeMode = .fast
+                ro.isNetworkAccessAllowed = true
+                var items: [[String: Any]] = []
+                assets.enumerateObjects { asset, _, _ in
+                    let stamp = Int(asset.modificationDate?.timeIntervalSince1970 ?? 0)
+                    let safe = asset.localIdentifier.replacingOccurrences(of: "/", with: "_")
+                    let url = dir.appendingPathComponent("\(safe)-\(stamp)-\(Int(side)).jpg")
+                    if !FileManager.default.fileExists(atPath: url.path) {
+                        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side),
+                                                              contentMode: .aspectFill, options: ro) { img, _ in
+                            if let data = img?.jpegData(compressionQuality: 0.75) { try? data.write(to: url) }
+                        }
+                    }
+                    var it: [String: Any] = ["id": asset.localIdentifier, "video": asset.mediaType == .video, "thumb": url.path]
+                    if asset.mediaType == .video { it["duration"] = asset.duration }
+                    items.append(it)
+                }
+                call.resolve(["status": status == .limited ? "limited" : "authorized", "items": items])
+            }
+        }
+    }
+
+    // The picked photos/videos as files (originals, edits included): { files: [{ path, name, type }] }
+    @objc func exportAssets(_ call: CAPPluginCall) {
+        let ids = call.getArray("ids", String.self) ?? []
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fetched = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var byId: [String: PHAsset] = [:]
+            fetched.enumerateObjects { a, _, _ in byId[a.localIdentifier] = a }
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("InboxPicked", isDirectory: true)
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var files: [[String: Any]] = []
+            for id in ids {
+                guard let asset = byId[id] else { continue }
+                let resources = PHAssetResource.assetResources(for: asset)
+                let wanted: [PHAssetResourceType] = asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
+                var res: PHAssetResource? = nil
+                for t in wanted where res == nil { res = resources.first { $0.type == t } }
+                guard let r = res ?? resources.first else { continue }
+                let original = resources.first { $0.type == .photo || $0.type == .video }?.originalFilename ?? r.originalFilename
+                let ext = (r.originalFilename as NSString).pathExtension
+                let base = (original as NSString).deletingPathExtension
+                let name = ext.isEmpty ? original : "\(base).\(ext)"
+                let url = dir.appendingPathComponent("\(UUID().uuidString)-\(name)")
+                let o = PHAssetResourceRequestOptions()
+                o.isNetworkAccessAllowed = true
+                let done = DispatchSemaphore(value: 0)
+                var ok = false
+                PHAssetResourceManager.default().writeData(for: r, toFile: url, options: o) { err in
+                    ok = err == nil
+                    done.signal()
+                }
+                done.wait()
+                guard ok else { continue }
+                let mime = UTType(r.uniformTypeIdentifier)?.preferredMIMEType ?? (asset.mediaType == .video ? "video/quicktime" : "image/jpeg")
+                files.append(["path": url.path, "name": name, "type": mime])
+            }
+            call.resolve(["files": files])
+        }
+    }
+
+    // "Inbox sees only some photos": Apple's sheet to pick more
+    @objc func manageLimitedPhotos(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let vc = self.bridge?.viewController { PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: vc) }
+            call.resolve()
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
+        }
     }
 }

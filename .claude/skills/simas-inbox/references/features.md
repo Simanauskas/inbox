@@ -148,3 +148,20 @@ under the player; previews show "🎤 <text>".
 `fit.simas.inbox.lidmap` {map: {lid: number}}; `buildModel` → `setLidPhones` → `phoneFromUser` gives
 `@whatsapp_lid-…` ghosts their real number (contact matching, merging, calls, groups in common).
 - HEIC photos (iPhone) are converted to JPEG in the app before sending (matrix.js heicToJpeg, ≤4096 px): WhatsApp's bridge rejects image/heic and Synapse can't thumbnail it.
+
+## 28 Nov fixes
+- **Chat keeps the newest message in view when the keyboard opens**: `.timeline` is now
+  `flex-direction: column-reverse` with one `.timeline-inner` child, so the browser anchors the
+  list at the bottom (scrollTop 0 = newest, negative going up). The old ResizeObserver
+  stick-to-bottom never worked on the iPhone. Older pages load above without jumping; when
+  reading further up, new messages don't move the view. native.js also fires `inbox:keyboard`
+  on keyboard show/hide → Thread pins to the bottom for ~30 frames.
+- Message box: an empty box stays one line (Safari counted a wrapped placeholder in
+  scrollHeight); placeholder `nowrap` + ellipsis.
+- **Attach sheet like Telegram** (phone): camera and ··· buttons gone; one paperclip opens
+  `AttachSheet` — Camera tile + newest 90 photos/videos at once (numbered multi-select, Send N /
+  Add a caption), "All photos" (Apple picker), limited-access "Choose more", tabs Gallery · File
+  (`pickDocuments`) · Location · Poll. Native methods in `InboxSharePlugin.swift`: `recentPhotos`
+  (PhotoKit, thumbs cached in tmp/InboxThumbs), `exportAssets` (originals incl. edits),
+  `manageLimitedPhotos`, `openSettings`. Older builds without them get a "Choose photos" tile.
+  Mac/web keeps + (file picker) and ··· (poll, location).

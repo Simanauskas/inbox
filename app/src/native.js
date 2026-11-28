@@ -73,8 +73,10 @@ export async function initNative() {
     // The app keeps its full size behind the keyboard (resizing the native view lagged and
     // showed black around the keyboard); the layout just leaves room for it.
     const root = document.documentElement
-    Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => { root.style.setProperty('--kb', `${keyboardHeight}px`); root.classList.add('kb-open') })
-    Keyboard.addListener('keyboardWillHide', () => { root.style.setProperty('--kb', '0px'); root.classList.remove('kb-open') })
+    const told = () => window.dispatchEvent(new Event('inbox:keyboard'))
+    Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => { root.style.setProperty('--kb', `${keyboardHeight}px`); root.classList.add('kb-open'); told() })
+    Keyboard.addListener('keyboardDidShow', told)
+    Keyboard.addListener('keyboardWillHide', () => { root.style.setProperty('--kb', '0px'); root.classList.remove('kb-open'); told() })
   } catch {}
 }
 
@@ -229,4 +231,46 @@ export async function donateConversation(key, name, image) {
     })
   }
   InboxShare.donate({ key, name, ...(b64 ? { image: b64 } : {}) }).catch(() => {})
+}
+
+// --- Attach sheet (like Telegram): recent photos straight away ---
+// Old app builds don't have these methods yet: callers fall back to Apple's picker.
+let recentCache = null
+export const cachedRecentPhotos = () => recentCache
+export async function recentPhotos(limit = 90) {
+  if (!InboxShare) return null
+  try {
+    const r = await InboxShare.recentPhotos({ limit, size: 300 })
+    recentCache = {
+      status: r.status,
+      items: (r.items || []).map((it) => ({ ...it, src: Capacitor.convertFileSrc(it.thumb) })),
+    }
+    return recentCache
+  } catch { return null }
+}
+
+// the chosen photos/videos as File objects, in the order picked
+export async function exportPhotos(ids) {
+  const { files } = await InboxShare.exportAssets({ ids })
+  return Promise.all((files || []).map(async (f) => {
+    const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
+    return new File([blob], f.name || 'photo', { type: f.type || blob.type })
+  }))
+}
+
+export const manageLimitedPhotos = () => InboxShare?.manageLimitedPhotos().catch(() => {})
+export const openAppSettings = () => InboxShare?.openSettings().catch(() => {})
+
+// Files app (documents), not the photo library
+export async function pickDocuments() {
+  const { FilePicker } = await import('@capawesome/capacitor-file-picker')
+  let res
+  try { res = await FilePicker.pickFiles({ limit: 0, readData: false }) } catch (e) {
+    if (/cancel/i.test(e?.message || '')) return []
+    throw e
+  }
+  return Promise.all((res.files || []).map(async (f) => {
+    const blob = await (await fetch(Capacitor.convertFileSrc(f.path))).blob()
+    return new File([blob], f.name || 'file', { type: f.mimeType || blob.type })
+  }))
 }

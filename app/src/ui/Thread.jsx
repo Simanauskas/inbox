@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { isNative, pickPhotos, openExternal, donateConversation } from '../native.js'
+import { isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
@@ -53,11 +53,9 @@ export default function Thread({ ctx, item }) {
     const oldest = (r) => r.timeline.find((e) => !e.local)?.origin_server_ts ?? Infinity
     pending.sort((a, b) => oldest(b) - oldest(a))
     setLoading(true)
-    const el = scroller.current
-    const before = el ? el.scrollHeight - el.scrollTop : 0
+    // older messages go in above: the list is anchored at the bottom, so nothing jumps
     try { await client.paginate(pending[0].id) } catch {}
     setLoading(false)
-    requestAnimationFrame(() => { if (el && !atBottom.current) el.scrollTop = el.scrollHeight - before })
   }
 
   // fill the screen with history on open
@@ -65,21 +63,33 @@ export default function Thread({ ctx, item }) {
     if (entries.length < 25 && hasMore && !loading) loadOlder()
   })
 
-  // stick to the bottom as messages arrive
+  // The timeline is laid out bottom-up (CSS column-reverse): scrollTop 0 is the newest
+  // message and the browser keeps the bottom in place when the area shrinks (keyboard
+  // opening — the JS "stick to bottom" before this never ran reliably on the iPhone) or
+  // older messages load above. scrollTop goes negative as you scroll up.
+  const newestId = entries[entries.length - 1]?.ev.event_id
+  const lastNewest = useRef(newestId)
+  const lastHeight = useRef(0)
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight
+    if (!el) return
+    if (atBottom.current) el.scrollTop = 0
+    // reading further up when something new arrives: keep what you're reading where it is
+    else if (newestId !== lastNewest.current && el.scrollHeight > lastHeight.current) el.scrollTop -= el.scrollHeight - lastHeight.current
+    lastNewest.current = newestId
+    lastHeight.current = el.scrollHeight
   })
-  // ...and when the chat area changes size (the keyboard opening or closing, a photo
-  // loading): keep the newest message in view if you were at the bottom
+  // belt and braces for the keyboard: pin to the newest message while it opens
   useEffect(() => {
-    const el = scroller.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const stick = () => { if (atBottom.current) el.scrollTop = el.scrollHeight }
-    const ro = new ResizeObserver(stick)
-    ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-    return () => ro.disconnect()
+    const pin = () => {
+      const el = scroller.current
+      if (!el || !atBottom.current) return
+      let n = 0
+      const step = () => { el.scrollTop = 0; if (++n < 30) requestAnimationFrame(step) }
+      step()
+    }
+    window.addEventListener('inbox:keyboard', pin)
+    return () => window.removeEventListener('inbox:keyboard', pin)
   }, [])
 
   // Read receipts only while you're actually looking: the window in front AND you've
@@ -111,8 +121,9 @@ export default function Thread({ ctx, item }) {
 
   function onScroll(e) {
     const el = e.currentTarget
-    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    if (el.scrollTop < 200 && hasMore) loadOlder()
+    atBottom.current = el.scrollTop > -80
+    lastHeight.current = el.scrollHeight
+    if (el.scrollHeight - el.clientHeight + el.scrollTop < 200 && hasMore) loadOlder()
   }
 
   // "Seen" goes under my newest message that they've read (like Messenger)
@@ -174,6 +185,7 @@ export default function Thread({ ctx, item }) {
       <RequestBanner ctx={ctx} item={item} />
       {notice && <div className="contact-prompt"><span>{notice}</span><button className="icon-btn" onClick={() => setNotice(null)} aria-label="Close"><Icon name="close" size={16} /></button></div>}
       <div className="timeline" ref={scroller} onScroll={onScroll} onClick={() => setActive(null)}>
+       <div className="timeline-inner">
         {hasMore ? <div className="older">{loading ? <div className="spinner small" /> : <button onClick={loadOlder}>Load older messages</button>}</div>
           : <div className="older muted">Start of your history</div>}
         {entries.map((en, idx) => {
@@ -209,6 +221,7 @@ export default function Thread({ ctx, item }) {
           )
         })}
         {typing.length > 0 && <div className="typing"><span /><span /><span /></div>}
+       </div>
       </div>
       {picker && (
         <EmojiSheet allowed={rooms[picker.roomId]?.features?.allowed_reactions} onClose={() => setPicker(null)}
@@ -224,7 +237,7 @@ export default function Thread({ ctx, item }) {
         ctx={ctx} item={item} target={target} replyTo={replyTo}
         editing={editing} onEdit={(en) => { setEditing(en); setReplyTo(null) }} onCancelEdit={() => setEditing(null)} lastEditable={lastEditable}
         onClearReply={() => setReplyTo(null)}
-        onSent={() => { setReplyTo(null); atBottom.current = true }}
+        onSent={() => { setReplyTo(null); atBottom.current = true; if (scroller.current) scroller.current.scrollTop = 0 }}
       />
     </div>
   )
@@ -620,7 +633,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
   const useSuggestion = (s) => { setText(s); setTimeout(() => { const el = area.current; if (el) { el.focus(); el.setSelectionRange(s.length, s.length) } }, 0) }
   const [pending, setPending] = useState([]) // photos/files picked, waiting for a caption + send
   const [mentions, setMentions] = useState([]) // [{ name, userId }] picked from the @ list
-  const [menu, setMenu] = useState(null) // null | 'menu' | 'poll'
+  const [menu, setMenu] = useState(null) // null | 'menu' | 'attach' | 'poll'
   const room = client.rooms[target]
   const feats = room?.features || {}
   const isGroupRoom = model.info[target]?.kind === 'group'
@@ -693,6 +706,8 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
     const el = area.current
     if (!el) return
     el.style.height = 'auto'
+    // an empty box stays one line: Safari counts a wrapped placeholder in scrollHeight
+    if (!text) return
     el.style.height = Math.min(el.scrollHeight, 160) + 'px'
   }, [text])
 
@@ -776,6 +791,10 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
   async function sendPending(caption) {
     const items = pending
     setPending([])
+    return sendFiles(items, caption)
+  }
+
+  async function sendFiles(items, caption) {
     setText('')
     setErr(null)
     onSent()
@@ -825,6 +844,28 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
           {canLocation && <button onClick={shareLocation}><Icon name="pin" size={18} /> Location</button>}
         </div>
       )}
+      {menu === 'attach' && (
+        <AttachSheet
+          canPoll={canPoll} canLocation={canLocation}
+          onClose={() => setMenu(null)}
+          onCamera={() => { setMenu(null); cameraInput.current?.click() }}
+          onLibrary={() => { setMenu(null); openPicker() }}
+          onFiles={async () => {
+            setMenu(null)
+            if (!isNative) { fileInput.current?.click(); return }
+            try { addFiles(await pickDocuments()) } catch (e) { setErr(`Couldn't open Files: ${e.message}`) }
+          }}
+          onLocation={shareLocation}
+          onPoll={() => setMenu('poll')}
+          onPicked={async (ids, sendNow) => {
+            setMenu(null)
+            let files
+            try { files = await exportPhotos(ids) } catch (e) { setErr(`Couldn't get those photos: ${e.message}`); return }
+            if (sendNow) sendFiles(files.map((file) => ({ file, url: null })), '')
+            else addFiles(files)
+          }}
+        />
+      )}
       {menu === 'poll' && <PollSheet max={feats.poll_max_options || 12} multiOnly={!!feats.poll_multiple_choice_only} onClose={() => setMenu(null)}
         onSend={(q, answers, multi) => { setMenu(null); onSent(); client.sendPoll(target, q, answers, multi ? answers.length : 1).catch((e) => setErr(`Couldn't send the poll: ${e.message}`)) }} />}
       {!text && !editing && !pending.length && !voice.rec && suggested.length > 0 && (
@@ -854,19 +895,24 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
         </div>
       ) : (
         <div className={`compose-row${dragging ? ' dragging' : ''}`} {...dropProps}>
-          {/* One picker for photos, videos and files (on the iPhone it opens Apple's menu:
-              Photo Library / Take Photo or Video / Choose Files; a web app can't skip it),
-              plus a camera button on phones that goes straight to the camera. */}
-          <button className="icon-btn" onClick={openPicker} aria-label={touch ? 'Photos and videos' : 'Attach files'}>
-            <Icon name={touch ? 'gallery' : 'plus'} />
-          </button>
-          {(canPoll || canLocation) && <button className="icon-btn" onClick={() => setMenu(menu ? null : 'menu')} aria-label="Poll, location" aria-expanded={!!menu}><Icon name="more" /></button>}
-          {touch && !text && <button className="icon-btn" onClick={() => cameraInput.current?.click()} aria-label="Take a photo or video"><Icon name="camera" /></button>}
+          {/* Phone: one paperclip that opens the attach sheet with your newest photos straight
+              away (like Telegram), plus File / Location / Poll tabs. Mac: + opens the file
+              picker, ··· has poll and location. */}
+          {touch ? (
+            <button className="icon-btn" onClick={() => { area.current?.blur(); setMenu(menu === 'attach' ? null : 'attach') }} aria-label="Attach photos, files, location" aria-expanded={menu === 'attach'}>
+              <Icon name="clip" />
+            </button>
+          ) : (
+            <>
+              <button className="icon-btn" onClick={openPicker} aria-label="Attach files"><Icon name="plus" /></button>
+              {(canPoll || canLocation) && <button className="icon-btn" onClick={() => setMenu(menu ? null : 'menu')} aria-label="Poll, location" aria-expanded={!!menu}><Icon name="more" /></button>}
+            </>
+          )}
           <input ref={fileInput} type="file" multiple hidden onChange={onFiles} />
           <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" hidden onChange={onFiles} />
           <textarea
             ref={area} rows={1} value={text} onChange={onChange} onPaste={onPaste}
-            placeholder={editing ? 'Edit your message' : pending.length ? 'Add a caption…' : suggested[0] && !matchMedia('(pointer: coarse)').matches ? `${suggested[0]}   ⇥ Tab` : `Message on ${networkInfo(net).name}`}
+            placeholder={editing ? 'Edit message' : pending.length ? 'Add a caption…' : suggested[0] && !touch ? `${suggested[0]}   ⇥ Tab` : `Message on ${networkInfo(net).name}`}
             onKeyDown={(e) => {
               // Tab on an empty box takes the first suggestion (like code completion)
               if ((e.key === 'Tab' || e.key === 'Enter') && memberHits.length) { e.preventDefault(); pickMention(memberHits[0]); return }
@@ -883,6 +929,76 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
         </div>
       )}
     </div>
+  )
+}
+
+// Paperclip on the phone (like Telegram): the newest photos and videos open at once —
+// tap to pick (numbered in order), then Send or Add a caption. Camera is the first tile;
+// File / Location / Poll along the bottom. Without photo access (or in a browser) the
+// grid offers Apple's picker instead.
+export function AttachSheet({ canPoll, canLocation, onClose, onCamera, onLibrary, onFiles, onLocation, onPoll, onPicked }) {
+  const [lib, setLib] = useState(() => cachedRecentPhotos())
+  const [loading, setLoading] = useState(isNative && !cachedRecentPhotos())
+  const [picked, setPicked] = useState([])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!isNative) return
+    let on = true
+    recentPhotos().then((r) => { if (on) { if (r) setLib(r); setLoading(false) } })
+    return () => { on = false }
+  }, [])
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const done = async (sendNow) => { setBusy(true); await onPicked(picked, sendNow) }
+  const items = lib?.items || []
+  const noAccess = !isNative || (!loading && (!lib || lib.status === 'denied'))
+  return createPortal(
+    <div className="sheet-backdrop attach-backdrop" onClick={onClose}>
+      <div className="attach-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Attach">
+        <div className="attach-head">
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+          <b>{picked.length ? `${picked.length} selected` : 'Recents'}</b>
+          <button className="text-btn" onClick={onLibrary}>All photos</button>
+        </div>
+        {lib?.status === 'limited' && (
+          <div className="attach-note">Inbox sees only the photos you allowed. <button className="text-btn" onClick={manageLimitedPhotos}>Choose more</button></div>
+        )}
+        <div className="attach-grid">
+          <button className="attach-tile camera" onClick={onCamera} aria-label="Take a photo or video"><Icon name="camera" size={30} /></button>
+          {noAccess ? (
+            <button className="attach-tile library" onClick={onLibrary}>
+              <Icon name="gallery" size={28} />
+              <span>Choose photos</span>
+              {isNative && lib?.status === 'denied' && <small onClick={(e) => { e.stopPropagation(); openAppSettings() }}>Allow access in Settings</small>}
+            </button>
+          ) : loading && !items.length ? (
+            Array.from({ length: 11 }, (_, i) => <div key={i} className="attach-tile ghost" />)
+          ) : items.map((it) => {
+            const n = picked.indexOf(it.id) + 1
+            return (
+              <button key={it.id} className={`attach-tile${n ? ' on' : ''}`} onClick={() => toggle(it.id)} aria-pressed={!!n} aria-label={it.video ? 'Video' : 'Photo'}>
+                <img src={it.src} alt="" loading="lazy" decoding="async" />
+                {it.video && <span className="attach-dur">{fmtDur((it.duration || 0) * 1000)}</span>}
+                <span className="attach-check">{n || ''}</span>
+              </button>
+            )
+          })}
+        </div>
+        {picked.length > 0 ? (
+          <div className="attach-send">
+            <button className="text-btn" disabled={busy} onClick={() => done(false)}>Add a caption</button>
+            <button className="primary" disabled={busy} onClick={() => done(true)}>{busy ? 'Preparing…' : `Send ${picked.length}`}</button>
+          </div>
+        ) : (
+          <div className="attach-tabs">
+            <button className="on" onClick={onLibrary}><Icon name="gallery" /><span>Gallery</span></button>
+            <button onClick={onFiles}><Icon name="file" /><span>File</span></button>
+            {canLocation && <button onClick={onLocation}><Icon name="pin" /><span>Location</span></button>}
+            {canPoll && <button onClick={onPoll}><Icon name="poll" /><span>Poll</span></button>}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   )
 }
 

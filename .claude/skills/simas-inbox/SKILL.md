@@ -161,6 +161,15 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
 
 ## Open items
 
+- **Mac-free iMessage (`imessage2`, rustpush) — tried 28 Nov 2026, BLOCKED by Apple**: Apple ID login +
+  2FA + NAC with the Air's hardware key (`data/imessage2/hardware-key.txt`, from `imessage-hw.py`) all
+  worked; device activation at albert.apple.com fails `SIGNATURE_VERIFICATION_FAILED` (Apple stopped
+  accepting the public legacy FairPlay cert, ~Nov 2026). Also: Android-ADI anisette is refused since
+  ~21 Nov, so it uses the Mac-based `new.ani.sidestore.io`. Bridge stopped, profile removed, login
+  state wiped; built image `local/imessage-rustpush:sky` (`build-imessage2.sh`) kept. Retry when
+  OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix. The bridge did NOT redact
+  password messages — redact them yourself (`redaction_retention_period: 1h` now).
+
 - Facebook/Messenger data export import (he requested the download 26 Nov; files go to
   `/root/server/imports/`, then import into the matching chats with original dates).
 - Not built: GIF/sticker picker, view-once media, starred messages, grouping by learned categories,

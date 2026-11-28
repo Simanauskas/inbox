@@ -1,0 +1,60 @@
+From 17c13d7c2012587025cf89bb53605ec928d910fb Mon Sep 17 00:00:00 2001
+From: sky <s@sky>
+Date: Sat, 28 Nov 2026 13:35:24 +0000
+Subject: [PATCH 1/2] sky: ANISETTE_URL setting; ws:// for a private anisette
+ server
+
+---
+ Dockerfile                     |  6 ++++++
+ pkg/rustpushgo/src/anisette.rs | 11 +++++++++--
+ 2 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/Dockerfile b/Dockerfile
+index e6221c5..676021b 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -46,6 +46,12 @@ COPY Makefile .
+ # is older than the Makefile's RUST_MIN_VERSION (1.95, required by rustpush).
+ RUN make check-rust-toolchain ensure-rustpush-source
+ 
++# sky: let the provisioning websocket use a plain-http anisette server on the private Docker
++# network (http://anisette:6969 → ws://), not only https → wss.
++RUN f=third_party/rustpush-upstream/third_party/apple-private-apis/omnisette/src/remote_anisette_v3.rs && \
++    sed -i 's|.replace("https://", "wss://");|.replace("https://", "wss://").replace("http://", "ws://");|' "$f" && \
++    grep -q 'replace("http://", "ws://")' "$f"
++
+ # Copy Rust crate sources. Changing these invalidates only the Rust build layer,
+ # not the clone layer above.
+ COPY pkg/rustpushgo/ pkg/rustpushgo/
+diff --git a/pkg/rustpushgo/src/anisette.rs b/pkg/rustpushgo/src/anisette.rs
+index 4fdce05..4828402 100644
+--- a/pkg/rustpushgo/src/anisette.rs
++++ b/pkg/rustpushgo/src/anisette.rs
+@@ -38,7 +38,14 @@ use log::{error, info, warn};
+ use omnisette::remote_anisette_v3::RemoteAnisetteProviderV3;
+ use omnisette::{AnisetteError, AnisetteProvider, LoginClientInfo};
+ 
+-const ANISETTE_URL: &str = "https://ani.sidestore.io";
++const DEFAULT_ANISETTE_URL: &str = "https://ani.sidestore.io";
++
++/// The anisette server: $ANISETTE_URL if set (e.g. a self-hosted anisette-v3-server on the
++/// same private network, http://anisette:6969), else SideStore's public one.
++fn anisette_url() -> String {
++    std::env::var("ANISETTE_URL").ok().filter(|u| !u.trim().is_empty()).map(|u| u.trim().trim_end_matches('/').to_string())
++        .unwrap_or_else(|| DEFAULT_ANISETTE_URL.to_string())
++}
+ const PROVISION_TIMEOUT: Duration = Duration::from_secs(30);
+ const MAX_RETRIES: usize = 3;
+ 
+@@ -74,7 +81,7 @@ impl AnisetteProvider for BridgeAnisetteProvider {
+                 // Fresh upstream provider each attempt — it reads state from
+                 // disk so a cleared state.plist forces re-provisioning.
+                 let mut upstream = RemoteAnisetteProviderV3::new(
+-                    ANISETTE_URL.to_string(),
++                    anisette_url(),
+                     self.info.clone(),
+                     self.state_path.clone(),
+                 );
+-- 
+2.43.0
+

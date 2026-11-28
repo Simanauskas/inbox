@@ -1,0 +1,25 @@
+From b5e0523ef433387e32737b8cb9b0d50468899aae Mon Sep 17 00:00:00 2001
+From: sky <s@sky>
+Date: Sat, 28 Nov 2026 13:35:31 +0000
+Subject: [PATCH 2/2] sky: build with 3 jobs
+
+---
+ Dockerfile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Dockerfile b/Dockerfile
+index 676021b..b1a4370 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -61,7 +61,7 @@ COPY nac-validation/ nac-validation/
+ # hardware-key enables the unicorn-based x86 NAC emulator required on Linux
+ # (both amd64 and arm64 — unicorn supports cross-arch x86 emulation).
+ RUN cd pkg/rustpushgo && \
+-    cargo build --release --features hardware-key && \
++    CARGO_BUILD_JOBS=3 cargo build --release --features hardware-key && \
+     cp target/release/librustpushgo.a /build/librustpushgo.a
+ 
+ # ── Go build layers ───────────────────────────────────────────────────────────
+-- 
+2.43.0
+

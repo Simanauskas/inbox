@@ -85,12 +85,25 @@ services:
   # identity copied once (`imessage-hw.py`). Replaces `imessage` (BlueBubbles) once it proves itself.
   imessage2:
     <<: *bridge
-    image: ${IMESSAGE2_IMAGE:-ghcr.io/jasonlaguidice/imessage:latest}
+    # built on sky from source (build-imessage2.sh), not a downloaded image
+    image: ${IMESSAGE2_IMAGE:-local/imessage-rustpush:sky}
     environment:
       XDG_DATA_HOME: /state
       GOMEMLIMIT: 1500MiB
+      # Apple sign-in helper: a Mac-based public one (no password or messages go there; only
+      # needed when signing in). Since Nov 2026 Apple refuses the Android-based kind that the
+      # `anisette` service below runs — switch back with IMESSAGE2_ANISETTE_URL=http://anisette:6969.
+      ANISETTE_URL: ${IMESSAGE2_ANISETTE_URL:-https://new.ani.sidestore.io}
     volumes: [./data/imessage2:/data, ./data/imessage2/state:/state]
     profiles: [imessage2]
+
+  # Apple sign-in helper ("anisette": the device headers Apple wants with a login) for imessage2,
+  # here instead of SideStore's public server. Only on the private network — no port published.
+  anisette:
+    image: ${ANISETTE_IMAGE:-dadoum/anisette-v3-server:latest}
+    restart: unless-stopped
+    volumes: [anisette:/home/Alcoholic/.config/anisette-v3]
+    profiles: [anisette]
 
   # Your phone book for the app: reads iCloud contacts (CardDAV) every 10 minutes
   # — or BlueBubbles on the Mac as a fallback — and writes contact-card changes
@@ -241,4 +254,5 @@ networks:
         - subnet: 172.31.250.0/24
 
 volumes:
+  anisette:
   pgdata:

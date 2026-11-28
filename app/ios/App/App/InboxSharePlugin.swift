@@ -3,6 +3,7 @@ import Capacitor
 import Intents
 import UIKit
 import Photos
+import PhotosUI
 import UniformTypeIdentifiers
 
 // Shared with the Share extension (same App Group).

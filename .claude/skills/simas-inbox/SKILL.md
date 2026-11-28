@@ -119,8 +119,9 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
   (`PEOPLE_DB_PASSWORD`), asks Claude per person → `data/people/people.db`, published as a JSON file
   (account data `fit.simas.inbox.crm`). His edits: `fit.simas.inbox.crm_edits` (always win; `why`
   reasons fed back as corrections). Who-is-who comes from the app: `fit.simas.inbox.directory`.
-- Circles: partner, family, close friend, friend, colleague, former colleague, client, acquaintance,
-  service. **Tennis etc. are tags**, not circles. Strength 0–100 suggested; he corrects.
+- Circles (his choice, 28 Nov): family (incl. partner), close friend, friend, colleague (current or
+  past), client, acquaintance, service. Old "partner"/"former colleague" values are read as family/colleague. **Tennis etc. are tags**, not circles. Strength 0–100 suggested; he corrects.
+- iCloud groups only for circles HE set/confirmed (suggestions stay in Inbox).
 - iCloud (via `contacts`, queue `fit.simas.inbox.contact_requests_auto`): org/title only where the card
   is empty, conflicts asked in the app; an "— Inbox —" block in the note; groups per circle + tag.
 - App: contact page "How you know …" + facts; People page (Inbox chip "People") with Lost touch.

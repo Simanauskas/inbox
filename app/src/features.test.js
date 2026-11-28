@@ -69,3 +69,9 @@ test('WhatsApp hidden IDs get their number from the published map', async () => 
   assert.equal(phoneFromUser('@whatsapp_lid-999:x'), null)
   setLidPhones({})
 })
+
+test('the Mac-free iMessage bridge counts as iMessage, with the number from its accounts', async () => {
+  const { guessFromUser, phoneFromUser } = await import('./networks.js')
+  assert.equal(guessFromUser('@imessage2_tel=2b37061234567:x'), 'imessage')
+  assert.equal(phoneFromUser('@imessage2_tel=2b37061234567:x'), '37061234567')
+})

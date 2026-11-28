@@ -11,7 +11,7 @@ export const NETWORKS = {
   matrix: { name: 'Matrix', short: 'MX', color: '#6b7280' },
 }
 
-const ALIASES = { facebookgo: 'facebook', instagramgo: 'instagram', messenger: 'facebook', meta: 'facebook', 'facebook-tor': 'facebook', fb: 'facebook', ig: 'instagram', bluebubbles: 'imessage', 'imessage-sms': 'sms' }
+const ALIASES = { facebookgo: 'facebook', instagramgo: 'instagram', messenger: 'facebook', meta: 'facebook', 'facebook-tor': 'facebook', fb: 'facebook', ig: 'instagram', bluebubbles: 'imessage', imessage2: 'imessage', 'imessage-sms': 'sms' }
 
 export function networkOf(room) {
   const id = room?.bridge?.protocol?.id?.toLowerCase()

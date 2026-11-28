@@ -81,6 +81,17 @@ services:
     extra_hosts: [host.docker.internal:host-gateway]
     profiles: [imessage]
 
+  # iMessage + SMS without the Mac: talks to Apple directly (rustpush) with the Mac's hardware
+  # identity copied once (`imessage-hw.py`). Replaces `imessage` (BlueBubbles) once it proves itself.
+  imessage2:
+    <<: *bridge
+    image: ${IMESSAGE2_IMAGE:-ghcr.io/jasonlaguidice/imessage:latest}
+    environment:
+      XDG_DATA_HOME: /state
+      GOMEMLIMIT: 1500MiB
+    volumes: [./data/imessage2:/data, ./data/imessage2/state:/state]
+    profiles: [imessage2]
+
   # Your phone book for the app: reads iCloud contacts (CardDAV) every 10 minutes
   # — or BlueBubbles on the Mac as a fallback — and writes contact-card changes
   # you confirm in Inbox back to iCloud. See contacts.py.

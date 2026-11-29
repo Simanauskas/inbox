@@ -9,7 +9,7 @@ const filter = (limit) => ({
     timeline: { limit },
     state: { lazy_load_members: true },
     ephemeral: { types: ['m.receipt', 'm.typing'] },
-    account_data: { types: ['m.fully_read', 'm.marked_unread', 'com.famedly.marked_unread', 'fit.simas.inbox.suggest', 'fit.simas.inbox.plan', 'fit.simas.inbox.transcripts'] },
+    account_data: { types: ['m.fully_read', 'm.marked_unread', 'com.famedly.marked_unread', 'fit.simas.inbox.suggest', 'fit.simas.inbox.plan', 'fit.simas.inbox.transcripts', 'fit.simas.inbox.reels'] },
   },
   presence: { not_types: ['*'] },
 })
@@ -207,7 +207,7 @@ export class Client {
       rooms.push({
         id: room.id, name: room.name, avatarUrl: room.avatarUrl, bridge: room.bridge, members: room.members,
         heroes: room.heroes, joinedCount: room.joinedCount, notificationCount: room.notificationCount, unreadCount: room.unreadCount || 0,
-        receipts: room.receipts, fullyRead: room.fullyRead, markedUnread: !!room.markedUnread, suggest: room.suggest || null, plan: room.plan || null, transcripts: room.transcripts || null, createTs: room.createTs, roomType: room.roomType || null, topic: room.topic || null, power: room.power || null, features: room.features ?? null, disappearing: room.disappearing || null,
+        receipts: room.receipts, fullyRead: room.fullyRead, markedUnread: !!room.markedUnread, suggest: room.suggest || null, plan: room.plan || null, transcripts: room.transcripts || null, reels: room.reels || null, createTs: room.createTs, roomType: room.roomType || null, topic: room.topic || null, power: room.power || null, features: room.features ?? null, disappearing: room.disappearing || null,
         timeline: events.slice(-CACHE_EVENTS_PER_ROOM),
         // a trimmed timeline can't continue from the old pagination token;
         // without one, the next "load older" starts from the newest and skips what it has
@@ -265,6 +265,7 @@ export class Client {
         if (ev.type === 'fit.simas.inbox.suggest') room.suggest = ev.content // reply suggestions from the server
         if (ev.type === 'fit.simas.inbox.plan') room.plan = ev.content // a plan agreed in this chat (server/suggest)
         if (ev.type === 'fit.simas.inbox.transcripts') room.transcripts = ev.content // voice messages as text (server/transcribe)
+        if (ev.type === 'fit.simas.inbox.reels') room.reels = ev.content // Instagram reels being fetched as video (server/reels)
       }
     }
     // This is your own server and only the bridges can invite you, so accept every invite.
@@ -410,6 +411,20 @@ export class Client {
     doc.t[eventId] = { ...(doc.t[eventId] || {}), pending: true, ...(again ? { redo: true } : {}), at: Date.now() }
     doc.requests = [...new Set([...(doc.requests || []), eventId])]
     if (room) { room.transcripts = doc; this.emit() }
+    await this.api('PUT', path, doc)
+  }
+
+  // Ask sky to fetch the video of an Instagram reel or story that came in as just its picture.
+  // The bridge then edits the message into a playable video; account data only says it's
+  // loading or why it failed.
+  async requestReel(roomId, eventId) {
+    const room = this.rooms[roomId]
+    const path = `/_matrix/client/v3/user/${enc(this.userId)}/rooms/${enc(roomId)}/account_data/fit.simas.inbox.reels`
+    let doc = {}
+    try { doc = await this.api('GET', path) } catch {}
+    doc.r = { ...(doc.r || {}), [eventId]: { pending: true, at: Date.now() } }
+    doc.requests = [...new Set([...(doc.requests || []), eventId])]
+    if (room) { room.reels = doc; this.emit() }
     await this.api('PUT', path, doc)
   }
 

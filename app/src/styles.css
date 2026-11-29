@@ -160,6 +160,9 @@ li:last-child .row-main { border-bottom: 0; }
 .media.sticker { background: transparent; }
 .media-video { max-width: 100%; border-radius: 12px; background: #000; object-fit: contain; display: block; }
 .video-ph { max-width: 100%; }
+.video-ph .spinner { position: absolute; }
+.ext-link { display: block; margin-top: 4px; font-size: 13px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.reel-error { font-size: 12px; opacity: 0.75; margin-top: 4px; }
 .play { position: absolute; font-size: 32px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
 .audio { display: flex; gap: 6px; align-items: center; }
 .audio audio { height: 36px; max-width: 240px; }

@@ -568,7 +568,8 @@ function collectRelations(roomList) {
 function applyEdits(ev, { edits }) {
   const ed = edits[ev.event_id]
   if (!ed) return ev
-  return { ...ev, content: { ...ed.content['m.new_content'], 'm.relates_to': ev.content['m.relates_to'] }, edited: true }
+  // bridges mark their own fix-ups (a reel's picture → its video) as not worth an "edited" label
+  return { ...ev, content: { ...ed.content['m.new_content'], 'm.relates_to': ev.content['m.relates_to'] }, edited: !ed.content['com.beeper.dont_render_edited'] }
 }
 
 // Can you still edit this message of yours? The bridges say what the app allows
@@ -611,6 +612,7 @@ export function previewText(ev, me, room = null, group = false) {
   const c = ev.content || {}
   const said = c.msgtype === 'm.audio' && room?.transcripts?.t?.[ev.event_id]?.text
   if (said) return `${you}🎤 ${said}`
+  if (c.external_url && /instagram\.com\/(reels?|stories)\//.test(c.external_url)) return you + (c.external_url.includes('/stories/') ? '📖 Story' : '🎬 Reel')
   const kinds = { 'm.image': '📷 Photo', 'm.video': '🎥 Video', 'm.audio': c['org.matrix.msc3245.voice'] ? '🎤 Voice message' : '🎵 Audio', 'm.file': '📎 ' + (c.body || 'File'), 'm.location': '📍 Location' }
   return you + (kinds[c.msgtype] || stripReply(c.body || ''))
 }

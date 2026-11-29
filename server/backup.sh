@@ -27,7 +27,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 docker compose exec -T postgres pg_dumpall -U synapse --clean --if-exists | gzip > "$tmp/inbox-db.sql.gz"
 # media is large and mostly re-downloadable; keep settings, keys and bridge files
-COPYFILE_DISABLE=1 tar czf "$out" --exclude 'data/synapse/media_store' -C "$tmp" inbox-db.sql.gz -C "$(pwd)" .env data
+COPYFILE_DISABLE=1 tar czf "$out" --exclude 'data/synapse/media_store' --exclude 'data/ollama' --exclude 'data/whisper' -C "$tmp" inbox-db.sql.gz -C "$(pwd)" .env data
 chmod 600 "$out"
 ls -1t backups/inbox-*.tar.gz | tail -n +8 | xargs -r rm -f
 echo "$(date '+%F %T') backup ok: $out ($(du -h "$out" | cut -f1))"

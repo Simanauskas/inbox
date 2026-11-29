@@ -350,8 +350,8 @@ function MessageBody({ client, ev, members, room }) {
   if (ev.redacted || ev.unsigned?.redacted_because) return <span className="muted"><i>Message deleted</i></span>
   if (ev.type === 'm.sticker') return <Img client={client} c={c} sticker />
   switch (c.msgtype) {
-    case 'm.image': return <><Img client={client} c={c} />{caption(c)}</>
-    case 'm.video': return <><Video client={client} c={c} />{caption(c)}</>
+    case 'm.image': return <>{c['com.beeper.unresolved_media'] && room ? <Reel client={client} room={room} ev={ev} c={c} /> : <Img client={client} c={c} />}{caption(c)}</>
+    case 'm.video': return <><Video client={client} c={c} eager={reelsAsked.has(ev.event_id)} />{caption(c)}</>
     case 'm.audio': return <><Audio client={client} c={c} /><Transcript client={client} room={room} ev={ev} /></>
     case 'm.file': return <FileLink client={client} c={c} />
     case 'm.location': return <a href={geoLink(c.geo_uri)} target="_blank" rel="noreferrer">📍 {c.body || 'Location'}</a>
@@ -365,7 +365,13 @@ function MessageBody({ client, ev, members, room }) {
 }
 
 // Bridges put the file name in body; if there's a separate caption, show it.
+// A shared post or reel (external_url) gets a short link instead of the bridge's "[url](url)".
 function caption(c) {
+  if (c.external_url) {
+    let label = c.external_url
+    try { const u = new URL(c.external_url); label = (u.hostname.replace(/^www\./, '') + u.pathname).replace(/\/$/, '') } catch {}
+    return <a className="ext-link" href={c.external_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{label}</a>
+  }
   const cap = c.filename && c.body && c.body !== c.filename ? c.body : null
   return cap ? <span className="text">{linkify(cap)}</span> : null
 }
@@ -452,7 +458,32 @@ function videoBox(info) {
   return { width: Math.round(w * k), aspectRatio: `${w} / ${h}` }
 }
 
-function Video({ client, c }) {
+// Instagram reel or story that came in as just its picture: ▶ asks sky to fetch the video
+// (server/reels). The bridge then edits the message into a real video, which loads right away.
+const reelsAsked = new Set()
+
+function Reel({ client, room, ev, c }) {
+  const { url: thumb } = usePhoto(client, c, 640)
+  const st = room.reels?.r?.[ev.event_id]
+  const pending = st?.pending && Date.now() - (st.at || 0) < 120_000
+  const ask = (e) => {
+    e.stopPropagation()
+    if (pending) return
+    reelsAsked.add(ev.event_id)
+    client.requestReel(room.id, ev.event_id).catch(() => {})
+  }
+  return (
+    <>
+      <button className="media video-ph" style={videoBox(c.info)} onClick={ask} aria-label="Play reel">
+        {thumb && <img src={thumb} alt="" draggable={false} />}
+        {pending ? <span className="spinner" /> : <span className="play">▶</span>}
+      </button>
+      {st?.error && !pending && <div className="reel-error">{st.error}</div>}
+    </>
+  )
+}
+
+function Video({ client, c, eager }) {
   const [src, setSrc] = useState(null)
   const [playing, setPlaying] = useState(false)
   const poster = useMedia(client, c.info?.thumbnail_url, 640)
@@ -460,7 +491,7 @@ function Video({ client, c }) {
   const ref = useRef(null)
   // No preview picture (WhatsApp's bridge doesn't send one): once the video scrolls into
   // view, load it and show its first frame instead of an empty box. Large ones wait for a tap.
-  const autoLoad = !c.info?.thumbnail_url && (c.info?.size || 0) <= 25 * 1024 * 1024
+  const autoLoad = eager || (!c.info?.thumbnail_url && (c.info?.size || 0) <= 25 * 1024 * 1024)
   useEffect(() => {
     if (!autoLoad || src || !ref.current) return
     const io = new IntersectionObserver((es) => {

@@ -775,6 +775,22 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
     try { await client.send(target, content) } catch (e) { setErr(`Couldn't send: ${e.message}`) }
   }
 
+  // Typing in a conversation: Send keeps the keyboard up, so the reply that comes next can be
+  // answered straight away. Tapping the button mustn't take focus from the box (iOS moves focus
+  // on the tap's mousedown, so stop both), and if it went anyway, focus the box again while
+  // still inside the tap (iOS only opens the keyboard for focus during a tap).
+  const typingAtTap = useRef(false)
+  function keepTyping(e) {
+    e.preventDefault()
+    typingAtTap.current = document.activeElement === area.current
+  }
+  function sendTap() {
+    const keep = typingAtTap.current
+    typingAtTap.current = false
+    send()
+    if (keep && document.activeElement !== area.current) area.current?.focus()
+  }
+
   // Picked files wait above the text field so you can add a caption (like WhatsApp).
   function addFiles(files) {
     if (!files.length) return
@@ -955,7 +971,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
             }}
           />
           {text.trim() || pending.length || !canRecord
-            ? <button className="send" onPointerDown={(e) => e.preventDefault()} onClick={send} disabled={!text.trim() && !pending.length} aria-label="Send" style={color}><Icon name="send" /></button>
+            ? <button className="send" onPointerDown={keepTyping} onMouseDown={(e) => e.preventDefault()} onClick={sendTap} disabled={!text.trim() && !pending.length} aria-label="Send" style={color}><Icon name="send" /></button>
             : <button className="send mic" onClick={startVoice} aria-label="Record voice message" style={color}><Icon name="mic" /></button>}
         </div>
       )}

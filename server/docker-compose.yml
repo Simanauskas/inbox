@@ -209,6 +209,19 @@ services:
     profiles: [transcribe]
 
   # When you read a chat anywhere, its notifications disappear from the iPhone (silent push).
+  # Are the bridges still logged in? Feeds the red number on the app's Settings button (see health/health.py)
+  health:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: [python, /app/health.py]
+    environment:
+      USER_ID: "@${ADMIN_USER}:${SERVER_NAME}"
+    volumes:
+      - ./health/health.py:/app/health.py:ro
+      - ./data/synapse/doublepuppet.yaml:/app/doublepuppet.yaml:ro
+      - ./data:/data:ro
+    depends_on: [synapse]
+
   # Instagram reels and stories that came in as a still picture → the real video (see reels/reels.py)
   reels:
     image: python:3.12-slim

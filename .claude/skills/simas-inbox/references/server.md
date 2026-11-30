@@ -172,6 +172,8 @@ own phone notifications meanwhile).
 |---|---|---|
 | `sygnal` | push gateway (web + APNs) | custom pushkin `server/sygnal/inbox_apns.py` mounted; see push.md |
 | `readsync` | python:3.12-slim running `server/readsync/readsync.py` as @s | read-elsewhere → silent iPhone push; "chat he's in" pause rules; archived chats marked read |
+| `reels` | python:3.12-slim running `server/reels/reels.py` as @s | Instagram reels/stories that came in as a picture (`com.beeper.unresolved_media`) → asks the bridge's provisioning `POST /v3/resolve_media/{event}`, which edits them into m.video; new ones at once, older ones when the app's ▶ adds them to room account data `fit.simas.inbox.reels` |
+| `health` | python:3.12-slim running `server/health/health.py` as @s | every 5 min asks WhatsApp/Telegram/Messenger/Instagram bridges `/v3/whoami` for login state → global account data `fit.simas.inbox.health`; app counts bad ones (+ Claude sign-in) into the red number on Settings. Logged out = at once, other trouble after 15 min. iMessage (BlueBubbles) not covered |
 | `suggest` + `ollama` | reply suggestions, learned notes, plans | profile `suggest`; mounts the host's Claude Code versions at `/opt/claude`; see ai.md |
 | `contacts` | iCloud CardDAV ↔ phone book | `server/contacts.py --loop` |
 | cron | `backup.sh` 04:17, `push-watchdog.sh` every 5 min | setup.sh installs the watchdog |

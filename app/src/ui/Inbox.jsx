@@ -5,7 +5,7 @@ import { PEOPLE_TYPE } from '../matrix.js'
 import { TICKS, TICK_TITLE } from './Thread.jsx'
 import { Avatar, NetBadge, TopBar, Icon, timeShort } from './common.jsx'
 import { networkInfo } from '../networks.js'
-import { claudeTrouble } from './Settings.jsx'
+import { settingsAlerts } from './Settings.jsx'
 
 export default function Inbox({ ctx, selected }) {
   const { client, model, sugg } = ctx
@@ -41,9 +41,9 @@ export default function Inbox({ ctx, selected }) {
       <TopBar
         right={<>
           <button className="icon-btn" onClick={() => go('search')} aria-label="Search messages" title="Search in messages"><Icon name="search" /></button>
-          {/* something in Settings needs him (the Claude sign-in): a red 1, like an app badge */}
+          {/* things in Settings that need him (Claude sign-in, a logged-out bridge): a red number, like an app badge */}
           {(() => {
-            const fix = claudeTrouble(client) ? 1 : 0
+            const fix = settingsAlerts(client)
             return (
               <button className="icon-btn has-alert" onClick={() => go('settings')} aria-label={fix ? 'Settings: something needs fixing' : 'Settings'}>
                 <Icon name="gear" />{fix > 0 && <span className="alert-count">{fix}</span>}

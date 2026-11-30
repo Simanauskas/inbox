@@ -98,6 +98,7 @@ export default function Settings({ ctx }) {
   const [busy, setBusy] = useState(null)
   const [err, setErr] = useState(null)
   const server = client.userId.split(':').slice(1).join(':')
+  const broken = bridgeTrouble(client)
 
   async function openBridge(b) {
     const botId = `@${b.bot}:${server}`
@@ -149,7 +150,7 @@ export default function Settings({ ctx }) {
           {BRIDGES.map((b) => (
             <li key={b.net} className="channel-row">
               <NetBadge net={b.net} label />
-              <span className="grow muted small">{b.how}</span>
+              {broken[b.net] ? <span className="grow error small">⚠️ {bridgeProblem(broken[b.net])}</span> : <span className="grow muted small">{b.how}</span>}
               <button className="pill" disabled={busy === b.net} onClick={() => openBridge(b)}>{busy === b.net ? '…' : 'Open'}</button>
             </li>
           ))}
@@ -199,6 +200,29 @@ function LockSetting() {
 // Reply suggestions are written by Claude on your subscription. The sign-in token lasts a
 // year and can only be renewed by signing in again; the server checks it daily (suggest.py).
 export const STATUS_TYPE = 'fit.simas.inbox.status'
+export const HEALTH_TYPE = 'fit.simas.inbox.health' // bridge logins, from server/health
+
+// A bridge that needs him: logged out now, or disconnected for a while (sky waits 15 min).
+// Skipped if sky hasn't checked for a day (the checker itself is down: no stale alarms).
+export function bridgeTrouble(client) {
+  const h = client.accountData[HEALTH_TYPE]
+  if (!h?.bridges || Date.now() - (h.checked || 0) > 86400_000) return {}
+  return Object.fromEntries(Object.entries(h.bridges).filter(([, b]) => !b.ok))
+}
+
+const STATE_TEXT = {
+  LOGGED_OUT: 'Logged out. Open it and log in again.',
+  BAD_CREDENTIALS: 'The login stopped working. Open it and log in again.',
+  NO_LOGIN: 'Not logged in. Open it to log in.',
+  UNREACHABLE: "The bridge isn't answering on sky.",
+  TRANSIENT_DISCONNECT: "Can't connect for a while now.",
+}
+export const bridgeProblem = (b) => STATE_TEXT[b.state] || `Not working (${String(b.state || '').toLowerCase().replace(/_/g, ' ')}).`
+
+// The red number on the Settings button: things in Settings that need him.
+export function settingsAlerts(client) {
+  return (claudeTrouble(client) ? 1 : 0) + Object.keys(bridgeTrouble(client)).length
+}
 export function claudeTrouble(client) {
   const st = client.accountData[STATUS_TYPE]?.claude
   if (!st?.configured) return null

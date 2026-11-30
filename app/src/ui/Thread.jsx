@@ -9,7 +9,7 @@ import { markdownToHtml, mentionQuery } from '../format.js'
 import Rich, { hasRichFormatting } from './Rich.jsx'
 import { LinkCard, urlsIn } from './LinkPreview.jsx'
 import { networkInfo } from '../networks.js'
-import { Avatar, NetBadge, TopBar, Icon, useMedia, usePhoto, ago, identityOf } from './common.jsx'
+import { Avatar, NetBadge, TopBar, Icon, useMedia, usePhoto, ago, identityOf, nameColor } from './common.jsx'
 import { ContactPrompt } from './PhoneBook.jsx'
 import { InviteBanner, PlanBanner } from './Lists.jsx'
 import { EMOJI_GRID, quickReactions, splitEmojis, reactionsFor, allowedReaction } from '../emoji.js'
@@ -201,6 +201,7 @@ export default function Thread({ ctx, item }) {
               <Bubble
                 ctx={ctx} en={en} mine={en.ev.sender === me} first={first} last={last} showNet={switched} multi={multi}
                 showSender={isGroup && first && en.ev.sender !== me}
+                withAvatar={isGroup && en.ev.sender !== me && en.ev.content?.msgtype !== 'm.notice'}
                 status={en.ev.sender === me ? deliveryStatus(rooms[en.roomId], en.ev, me) : null}
                 seenHere={en.ev.event_id === lastSeenId}
                 open={active === en.ev.event_id}
@@ -252,8 +253,8 @@ function dayLabel(ts) {
   return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
 }
 
-export const TICKS = { sending: '◌', sent: '✓', delivered: '✓✓', seen: '✓✓' }
-export const TICK_TITLE = { sending: 'Sending', sent: 'Sent to your server', delivered: 'Delivered', seen: 'Seen' }
+export const TICKS = { uploading: '◌', sending: '◌', sent: '✓', delivered: '✓✓', seen: '✓✓' }
+export const TICK_TITLE = { uploading: 'Uploading', sending: 'Sending', sent: 'Sent to your server', delivered: 'Delivered', seen: 'Seen' }
 
 // Press and hold (or right-click) a message for reactions and actions, like
 // every other chat app. A plain tap does nothing (tapping a photo opens it).
@@ -282,7 +283,7 @@ function useLongPress(onLong, ms = 420) {
   }
 }
 
-function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, status, seenHere, open, onOpen, onReply, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
+function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAvatar, status, seenHere, open, onOpen, onReply, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
   const { client, model } = ctx
   const press = useLongPress(onOpen)
   const box = useRef(null)
@@ -299,21 +300,25 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, status
   const replyId = c['m.relates_to']?.['m.in_reply_to']?.event_id
   const quoted = replyId ? room?.byId[replyId] : null
   const time = new Date(ev.origin_server_ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const senderName = cleanName(room?.members[ev.sender]?.displayname || ev.sender)
 
   return (
-    <div ref={box} className={`msg ${mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${notice ? 'notice' : ''} ${open ? 'open' : ''}`} style={{ '--net': networkInfo(net).color }}>
+    <div ref={box} className={`msg ${mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${notice ? 'notice' : ''} ${open ? 'open' : ''} ${withAvatar ? 'with-avatar' : ''} ${ev.status === 'uploading' ? 'uploading' : ''}`} style={{ '--net': networkInfo(net).color }}>
       {showNet && <div className="msg-net"><NetBadge net={net} label /></div>}
-      {showSender && <div className="msg-sender">{cleanName(room?.members[ev.sender]?.displayname || ev.sender)}</div>}
+      {showSender && <div className="msg-sender" style={{ color: nameColor(senderName) }}>{senderName}</div>}
+      {/* groups: the sender's photo beside the last message of their run (like WhatsApp / iMessage) */}
+      {withAvatar && last && <div className="msg-avatar"><Avatar client={client} mxc={room?.members[ev.sender]?.avatarUrl} name={senderName} size={28} /></div>}
       <div className={`bubble ${open ? 'pressed' : ''}`} {...press}>
         {replyId && (
           <div className="quote">{quoted ? previewText(quoted, client.userId).replace(/^You: /, '') : 'Replying to an earlier message'}</div>
         )}
         {ev.type === POLL_START ? <Poll client={client} room={room} ev={ev} votes={en.votes} onVote={onVote} /> : <MessageBody client={client} ev={ev} members={room?.members} room={room} />}
+        {/* the time always last on the line: after the app dot and the ticks */}
         <span className="meta">
           {ev.edited && 'edited · '}
-          {time}
           {multi && <i className="dot" title={networkInfo(net).name} />}
           {status && status !== 'failed' && <span className={`ticks ${status}`} title={TICK_TITLE[status]}>{TICKS[status]}</span>}
+          {time}
         </span>
       </div>
       {ev.status === 'failed' && (
@@ -846,12 +851,9 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
     setErr(null)
     onSent()
     donate()
-    for (let i = 0; i < items.length; i++) {
-      const { file, url } = items[i]
-      // the caption goes with the first photo, as in WhatsApp
-      try { await client.sendFile(target, file, i === 0 ? caption : '') } catch (er) { setErr(`Couldn't send ${file.name}: ${er.message}`) }
-      if (url) URL.revokeObjectURL(url)
-    }
+    // all of them show in the chat at once; the caption goes with the first photo, as in WhatsApp
+    for (const { url } of items) if (url) URL.revokeObjectURL(url)
+    try { await client.sendFiles(target, items.map((x) => x.file), caption) } catch (er) { setErr(`Couldn't send: ${er.message}`) }
   }
 
   async function startVoice() {

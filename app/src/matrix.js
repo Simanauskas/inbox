@@ -22,6 +22,7 @@ const SYNC_FILTER = filter(20)
 // What's kept on the device so the app opens instantly next time.
 const CACHE_VERSION = 1
 const CACHE_EVENTS_PER_ROOM = 15
+const MEDIA_BUDGET = 300 * 1024 * 1024 // photos, videos and voice kept in memory
 
 export const VIEWING_TYPE = 'fit.simas.inbox.viewing'
 
@@ -98,6 +99,9 @@ export class Client {
     this.synced = false
     this.media = new Map()
     this.mediaDone = new Map() // the same, already loaded (for drawing without a flash)
+    this.mediaSize = new Map() // key → { bytes, used }, least recently used first
+    this.mediaBytes = 0
+    this.localMedia = new Map() // mxc of a file sent from here → its blob URL on this device
     this.stopped = false
     this.onLoggedOut = null
     this.onMessage = null // (room, event) for new inbound messages after first sync
@@ -526,14 +530,19 @@ export class Client {
     return this.api('PUT', `/_matrix/client/v3/rooms/${enc(roomId)}/send/${VIEWING_TYPE}/${txnId()}`, { viewing: on }).catch(() => {})
   }
 
-  async send(roomId, content, type = 'm.room.message') {
+  async send(roomId, content, type = 'm.room.message', echoId = null) {
     const room = this.rooms[roomId]
-    const id = txnId()
-    const echo = {
-      event_id: id, local: true, status: 'sending', type, sender: this.userId,
-      content, origin_server_ts: Date.now(), room_id: roomId,
+    let id = echoId
+    if (id && room.byId[id]) {
+      room.byId[id].status = 'sending' // the photo/video echo, now uploaded
+    } else {
+      id = txnId()
+      const echo = {
+        event_id: id, local: true, status: 'sending', type, sender: this.userId,
+        content, origin_server_ts: Date.now(), room_id: roomId,
+      }
+      this.addEvent(room, echo)
     }
-    this.addEvent(room, echo)
     this.emit()
     try {
       const res = await this.api('PUT', `/_matrix/client/v3/rooms/${enc(roomId)}/send/${type}/${id}`, content)
@@ -553,6 +562,7 @@ export class Client {
     if (!ev) return
     room.timeline = room.timeline.filter((e) => e !== ev)
     delete room.byId[echoId]
+    if (ev.file) return this.sendFile(roomId, ev.file, ev.caption || '') // a photo/video that didn't upload
     return this.send(roomId, ev.content, ev.type)
   }
 
@@ -564,21 +574,52 @@ export class Client {
   }
 
   // caption: text sent with the photo/file (shown under it, like WhatsApp)
+  // The message shows in the chat at once, from the file on this device ("Sending…" while it
+  // uploads); the upload and the send follow. sendFiles puts all of them on screen first.
   async sendFile(roomId, file, caption = '') {
-    // iPhone photos are HEIC, which WhatsApp (and sky's previews) can't take: send a JPEG
-    if (isHeic(file)) file = await heicToJpeg(file).catch(() => file)
-    const url = await this.upload(file)
-    const info = { mimetype: file.type, size: file.size }
-    let msgtype = 'm.file'
-    if (file.type.startsWith('image/')) {
-      msgtype = 'm.image'
-      const dims = await imageSize(file).catch(() => null)
-      if (dims) Object.assign(info, dims)
-    } else if (file.type.startsWith('video/')) msgtype = 'm.video'
-    else if (file.type.startsWith('audio/')) msgtype = 'm.audio'
-    const content = { msgtype, body: caption || file.name || 'file', url, info }
-    if (caption) content.filename = file.name || 'file'
-    return this.send(roomId, content)
+    return this.startFile(roomId, file, caption)()
+  }
+
+  sendFiles(roomId, files, caption = '') {
+    const jobs = files.map((f, i) => this.startFile(roomId, f, i === 0 ? caption : ''))
+    return (async () => {
+      let err = null
+      for (const job of jobs) { try { await job() } catch (e) { err ||= e } } // one failing doesn't stop the rest
+      if (err) throw err
+    })()
+  }
+
+  startFile(roomId, file, caption = '') {
+    const room = this.rooms[roomId]
+    const id = txnId()
+    const msgtype = file.type.startsWith('image/') ? 'm.image' : file.type.startsWith('video/') ? 'm.video' : file.type.startsWith('audio/') ? 'm.audio' : 'm.file'
+    const local = URL.createObjectURL(file)
+    const echo = {
+      event_id: id, local: true, status: 'uploading', type: 'm.room.message', sender: this.userId, room_id: roomId,
+      origin_server_ts: Date.now(), file, caption,
+      content: { msgtype, body: caption || file.name || 'file', url: local, info: { mimetype: file.type, size: file.size }, ...(caption ? { filename: file.name || 'file' } : {}) },
+    }
+    if (room) { this.addEvent(room, echo); this.emit() }
+    // photo size for the bubble's shape, before anything waits on the network
+    const sized = msgtype === 'm.image' ? imageSize(file).then((d) => { Object.assign(echo.content.info, d); this.emit() }).catch(() => {}) : Promise.resolve()
+    return async () => {
+      try {
+        await sized
+        // iPhone photos are HEIC, which WhatsApp (and sky's previews) can't take: send a JPEG
+        let f = file
+        if (isHeic(f)) f = await heicToJpeg(f).catch(() => f)
+        const url = await this.upload(f)
+        this.localMedia.set(url, local) // the real message shows the same picture, no re-download
+        const info = { ...echo.content.info, mimetype: f.type, size: f.size }
+        const content = { msgtype, body: caption || f.name || 'file', url, info }
+        if (caption) content.filename = f.name || 'file'
+        echo.content = { ...echo.content, info }
+        return await this.send(roomId, content, 'm.room.message', id)
+      } catch (e) {
+        if (room?.byId[id]) { room.byId[id].status = 'failed'; this.emit() }
+        throw e
+      }
+    }
   }
 
   // While a chat is open on screen, its messages shouldn't notify you (they'd
@@ -747,24 +788,67 @@ export class Client {
   }
 
   // --- media (authenticated media: needs the token, so fetch into blob URLs) ---
+  // Everything loads ahead as before (photos, videos, voice), but what's kept in memory is
+  // capped: past MEDIA_BUDGET the least recently shown files are let go (anything used in the
+  // last minute stays). A file that was let go downloads again if it comes back on screen.
+  // Photos and videos you send show straight from the file on this device (localMedia).
   mediaCached(mxc, { width, download } = {}) {
-    return this.mediaDone?.get(`${mxc}|${width || ''}|${download ? 'd' : ''}`) || null
+    if (mxc?.startsWith('blob:')) return mxc
+    const local = this.localMedia.get(mxc)
+    if (local) return local
+    const key = `${mxc}|${width || ''}|${download ? 'd' : ''}`
+    const u = this.mediaDone?.get(key)
+    if (u) this.touchMedia(key)
+    return u || null
   }
 
   mediaUrl(mxc, { width, height, download } = {}) {
+    if (mxc?.startsWith('blob:')) return Promise.resolve(mxc)
+    const local = this.localMedia.get(mxc)
+    if (local) return Promise.resolve(local)
     if (!mxc?.startsWith('mxc://')) return null
     const key = `${mxc}|${width || ''}|${download ? 'd' : ''}`
-    if (this.media.has(key)) return this.media.get(key)
+    if (this.media.has(key)) { this.touchMedia(key); return this.media.get(key) }
     const [server, id] = mxc.slice(6).split('/')
     const path = width && !download
       ? `/_matrix/client/v1/media/thumbnail/${enc(server)}/${enc(id)}?width=${width}&height=${height || width}&method=scale`
       : `/_matrix/client/v1/media/download/${enc(server)}/${enc(id)}`
     const p = fetch(this.baseUrl + path, { headers: { Authorization: `Bearer ${this.token}` } })
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))))
-      .then((b) => { const u = URL.createObjectURL(b); this.mediaDone.set(key, u); return u })
+      .then((b) => {
+        const u = URL.createObjectURL(b)
+        this.mediaDone.set(key, u)
+        this.mediaSize.set(key, { bytes: b.size, used: Date.now() })
+        this.mediaBytes += b.size
+        this.trimMedia()
+        return u
+      })
       .catch((e) => { this.media.delete(key); throw e })
     this.media.set(key, p)
     return p
+  }
+
+  touchMedia(key) {
+    const m = this.mediaSize.get(key)
+    if (!m) return
+    m.used = Date.now()
+    this.mediaSize.delete(key) // Map order = least recently used first
+    this.mediaSize.set(key, m)
+  }
+
+  trimMedia() {
+    if (this.mediaBytes <= MEDIA_BUDGET) return
+    const fresh = Date.now() - 60_000
+    for (const [key, m] of this.mediaSize) {
+      if (this.mediaBytes <= MEDIA_BUDGET * 0.8) break
+      if (m.used > fresh) continue
+      const u = this.mediaDone.get(key)
+      if (u) URL.revokeObjectURL(u)
+      this.mediaDone.delete(key)
+      this.media.delete(key)
+      this.mediaSize.delete(key)
+      this.mediaBytes -= m.bytes
+    }
   }
 }
 

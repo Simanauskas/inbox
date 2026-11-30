@@ -631,7 +631,7 @@ export function stripReply(body) {
 // | 'delivered' (the bridge handed it to WhatsApp etc.: the bridge bot's read
 // receipt) | 'seen' (the other person's read receipt is at or past it).
 export function deliveryStatus(room, ev, me) {
-  if (ev.status === 'sending' || ev.status === 'failed') return ev.status
+  if (ev.status === 'uploading' || ev.status === 'sending' || ev.status === 'failed') return ev.status
   if (!room) return 'sent'
   const idOf = ev.realId || ev.event_id
   const idx = room.timeline.findIndex((e) => e.event_id === idOf)

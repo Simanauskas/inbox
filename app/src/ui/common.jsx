@@ -3,6 +3,13 @@ import { networkInfo } from '../networks.js'
 
 const COLORS = ['#e8590c', '#1c7ed6', '#2b8a3e', '#c2255c', '#7048e8', '#0c8599', '#e67700', '#5c940d']
 
+// the same colour a person's initials get, for their name above their messages in groups
+export function nameColor(name) {
+  let h = 0
+  for (const ch of name || '') h = (h * 31 + ch.codePointAt(0)) >>> 0
+  return COLORS[h % COLORS.length]
+}
+
 export function Avatar({ client, mxc, name, size = 44 }) {
   const url = useMedia(client, mxc, size * 2)
   const initials = (name || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'

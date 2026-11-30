@@ -11,7 +11,7 @@ import Thread from './ui/Thread.jsx'
 import Person from './ui/Person.jsx'
 import MediaPage from './ui/Media.jsx'
 import Merge from './ui/Merge.jsx'
-import Settings, { claudeTrouble } from './ui/Settings.jsx'
+import Settings from './ui/Settings.jsx'
 import Search from './ui/Search.jsx'
 import { ListsPage, ListPage } from './ui/Lists.jsx'
 import { saveSessionForWorker, syncPush, closeNotifications, pushEnabled } from './push.js'
@@ -316,10 +316,8 @@ function Main({ session, onLogout }) {
   // the page you came from, drawn under this one on the phone (not the inbox: that's always there)
   const prevPage = !wide && page && route.prev && route.prev.view !== 'inbox' ? pageFor(route.prev, { ...ctx, background: true }) : null
 
-  const trouble = claudeTrouble(client)
-  const updateBar = updateReady ? <button className="update-bar" onClick={() => location.reload()}>A new version of Inbox is ready. <b>Update</b></button>
-    : trouble === 'expired' && route.view !== 'settings' ? <button className="update-bar" onClick={() => go('settings')}>Reply suggestions: the Claude sign-in needs renewing. <b>How</b></button>
-    : null
+  // (sign-in trouble isn't a bar here: a red 1 on Settings in the Inbox header says it quietly)
+  const updateBar = updateReady ? <button className="update-bar" onClick={() => location.reload()}>A new version of Inbox is ready. <b>Update</b></button> : null
   const shareSheet = share && <ShareSheet ctx={ctx} share={share} onPick={(i) => deliverShare(i, share)} onClose={() => setShare(null)} />
   if (wide) {
     return (

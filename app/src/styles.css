@@ -75,6 +75,8 @@ a { color: var(--accent); }
 .topbar-right { display: flex; gap: 2px; }
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--accent); flex: none; }
 .icon-btn:hover { background: var(--surface-2); }
+.icon-btn.has-alert { position: relative; }
+.alert-count { position: absolute; top: 2px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #ff3b30; color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--bg); }
 .text-btn { color: var(--accent); padding: 8px 10px; border-radius: 8px; font-weight: 550; }
 .text-btn.danger, .wide-btn.danger { color: var(--danger); }
 .primary { background: var(--accent); color: var(--accent-text); padding: 10px 18px; border-radius: 10px; font-weight: 600; }

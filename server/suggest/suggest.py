@@ -352,6 +352,11 @@ def claude_status(c, ok, error=None):
         kv(c, "claude_token_since", time.time())
     since = float(kv(c, "claude_token_since") or time.time())
     expires = since + TOKEN_DAYS * 86400
+    # Only a refused sign-in is his to fix. A usage limit ("hit your 5-hour limit"), an overload
+    # or a garbled answer passes on its own, so it doesn't count as the sign-in being broken.
+    if not ok and not AUTH_ERR.search(error or ""):
+        log("Claude hiccup, not a sign-in problem:", (error or "").strip()[:120])
+        ok, error = True, None
     st = {"ok": ok, "error": (error or "")[:200], "checked": int(time.time() * 1000), "expires": int(expires * 1000), "configured": bool(token)}
     prev = getattr(claude_status, "last", None)
     if prev is None or prev["ok"] != ok or time.time() * 1000 - prev["checked"] > 6 * 3600_000:
@@ -378,8 +383,12 @@ def claude_check(c):
     try:
         r = subprocess.run([claude_bin(), "-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "Reply with: ok"],
                            capture_output=True, text=True, timeout=60, env=env)
-        claude_status(c, r.returncode == 0, None if r.returncode == 0 else (r.stderr or r.stdout))
+        err = None if r.returncode == 0 else (r.stderr or r.stdout)
+        if err and not AUTH_ERR.search(err):
+            kv(c, "claude_checked", time.time() - 86400 + 3600)  # a passing limit: look again in an hour
+        claude_status(c, r.returncode == 0, err)
     except Exception as e:
+        kv(c, "claude_checked", time.time() - 86400 + 3600)
         claude_status(c, False, str(e))
 
 

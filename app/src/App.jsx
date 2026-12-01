@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback } from 'react'
 import { Client, PEOPLE_TYPE } from './matrix.js'
-import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, takePendingShare } from './native.js'
+import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare } from './native.js'
 import { setSharedDraft } from './shareDraft.js'
 import ShareSheet from './ui/ShareSheet.jsx'
 import { buildModel, suggestions, previewText, autoMerges, applyAutoMerges } from './people.js'
@@ -19,7 +19,7 @@ import { idbGet, idbDel, idbSet } from './idb.js'
 import { indexContacts } from './contacts.js'
 import { CRM_TYPE, DIRECTORY_TYPE, directoryFrom, sameDirectory } from './crm.js'
 import PeoplePage from './ui/People.jsx'
-import { Icon } from './ui/common.jsx'
+import { Icon, Toaster } from './ui/common.jsx'
 import { back, go } from './router.js'
 
 // Your phone book: the server puts it (from BlueBubbles on the Mac) in your
@@ -161,6 +161,7 @@ function Main({ session, onLogout }) {
   const [wide, setWide] = useState(() => matchMedia('(min-width: 900px)').matches)
   useEdgeSwipeBack(!!route.view && route.view !== 'inbox' && !wide)
   useEffect(() => tapToDismissKeyboard(), [])
+  useEffect(() => buttonHaptics(), [])
   const updateReady = useUpdateCheck()
 
   useEffect(() => {
@@ -322,7 +323,7 @@ function Main({ session, onLogout }) {
   if (wide) {
     return (
       <div className="app split">
-        {updateBar}{shareSheet}
+        {updateBar}{shareSheet}<Toaster />
         <aside className="list-pane"><Inbox ctx={ctx} selected={item?.key} /></aside>
         <main className="detail-pane">{page || <div className="empty-pane"><p>Pick a conversation</p></div>}</main>
       </div>
@@ -332,7 +333,7 @@ function Main({ session, onLogout }) {
   // back shows the inbox following your finger (not a black screen) and keeps its scroll.
   return (
     <div className="app">
-      {updateBar}{shareSheet}
+      {updateBar}{shareSheet}<Toaster />
       <div className="base-layer" inert={page ? '' : undefined} aria-hidden={!!page}><Inbox ctx={ctx} /></div>
       {/* keyed by route, so going back keeps the page underneath as it was (scroll and all) */}
       {prevPage && <div key={route.prev.hash} className="page-layer under" inert="" aria-hidden="true">{prevPage}</div>}

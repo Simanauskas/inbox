@@ -151,3 +151,35 @@ export function identityOf(client, info, roomId) {
   const dn = i.remote && room?.members[i.remote]?.displayname
   return dn || i.title
 }
+
+// A short message at the bottom of the screen ("Copied"), gone after a moment.
+export function toast(text) {
+  window.dispatchEvent(new CustomEvent('inbox:toast', { detail: text }))
+}
+
+export function Toaster() {
+  const [msg, setMsg] = useState(null)
+  useEffect(() => {
+    let t
+    const on = (e) => { setMsg({ text: e.detail, k: Date.now() }); clearTimeout(t); t = setTimeout(() => setMsg(null), 1500) }
+    window.addEventListener('inbox:toast', on)
+    return () => { window.removeEventListener('inbox:toast', on); clearTimeout(t) }
+  }, [])
+  return msg ? <div className="toast" key={msg.k} role="status">{msg.text}</div> : null
+}
+
+// Copy text, with the old way as a fallback (some web views refuse the clipboard API).
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true } catch {}
+  try {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.setAttribute('readonly', '')
+    el.style.cssText = 'position:fixed;top:0;left:0;opacity:0'
+    document.body.appendChild(el)
+    el.select()
+    const ok = document.execCommand('copy')
+    el.remove()
+    return ok
+  } catch { return false }
+}

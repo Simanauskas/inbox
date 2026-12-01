@@ -190,7 +190,7 @@ li:last-child .row-main { border-bottom: 0; }
 @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
 
 /* composer */
-.composer { border-top: 1px solid var(--line); background: var(--surface); padding: 6px 8px max(6px, calc(env(safe-area-inset-bottom) - 10px)); position: relative; }
+.composer { border-top: 1px solid var(--line); background: var(--surface); padding: 6px 12px max(6px, calc(env(safe-area-inset-bottom) - 10px)); position: relative; }
 .channel-bar { position: relative; height: 0; }
 .channel { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); height: 40px; padding: 0 2px 0 4px; border-radius: 10px; flex: none; }
 .channel .net { height: 22px; min-width: 30px; font-size: 11px; border-radius: 7px; }
@@ -203,7 +203,10 @@ li:last-child .row-main { border-bottom: 0; }
 .reply-bar { display: flex; align-items: center; gap: 8px; padding: 2px 6px 6px; font-size: 13px; color: var(--muted); }
 .reply-bar span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reply-bar .icon-btn { width: 28px; height: 28px; }
-.compose-row { display: flex; align-items: flex-end; gap: 4px; }
+.compose-row { display: flex; align-items: flex-end; gap: 6px; }
+/* thumb-sized: 44 pt buttons, like Apple's guideline */
+.compose-row .icon-btn, .compose-row .send { width: 44px; height: 44px; }
+.compose-row textarea { min-height: 44px; }
 .compose-row textarea { flex: 1; min-width: 0; resize: none; border: 1px solid var(--line); background: var(--bg); border-radius: 20px; padding: 9px 14px; outline: none; max-height: 160px; line-height: 1.35; font-size: 16px; }
 .compose-row textarea:focus { border-color: var(--accent); }
 .send { width: 40px; height: 40px; border-radius: 50%; background: var(--net, var(--accent)); color: #fff; display: grid; place-items: center; flex: none; transition: opacity 0.15s; }
@@ -286,6 +289,7 @@ li:last-child .row-main { border-bottom: 0; }
 .typing-label { margin-left: 2px; }
 /* voice messages */
 .send.mic { background: var(--surface-2); color: var(--accent); }
+.send.mic { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 .compose-row.recording { align-items: center; min-height: 40px; }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: blink 1s infinite; flex: none; margin-left: 4px; }
 .rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 38px; }
@@ -728,3 +732,7 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .attach-tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); padding: 4px 10px; min-width: 64px; }
 .attach-tabs button.on { color: var(--accent); }
 .attach-send { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 12px; }
+
+/* "Copied" and similar: a small pill above the message box, fades out */
+.toast { position: fixed; left: 50%; bottom: calc(96px + var(--kb, 0px)); transform: translateX(-50%); z-index: 1000; background: rgba(30, 30, 32, 0.92); color: #fff; font-size: 14px; font-weight: 600; padding: 8px 16px; border-radius: 99px; pointer-events: none; animation: toast-in 1.5s ease forwards; }
+@keyframes toast-in { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }

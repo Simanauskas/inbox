@@ -4,7 +4,7 @@ import { go, back } from '../router.js'
 import { PEOPLE_TYPE } from '../matrix.js'
 import { normConfig } from '../people.js'
 import { pushState, enablePush, disablePush } from '../push.js'
-import { NetBadge, TopBar } from './common.jsx'
+import { NetBadge, TopBar, toast, copyText } from './common.jsx'
 import { DEFAULT_REACTIONS, quickReactions, splitEmojis } from '../emoji.js'
 
 // The emojis in your reaction bar (press and hold a message). Synced to all your devices.
@@ -237,7 +237,7 @@ const RENEW_2 = `ssh -t inbox 'read -rsp "Paste token: " T; echo; [ -n "$T" ] &&
 function SuggestionsStatus({ client }) {
   const st = client.accountData[STATUS_TYPE]?.claude
   const trouble = claudeTrouble(client)
-  const copy = (t) => navigator.clipboard?.writeText(t).catch(() => {})
+  const copy = (t) => copyText(t).then((ok) => toast(ok ? 'Copied' : "Couldn't copy"))
   const date = (ms) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })
   return (
     <div className="card">

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
+import { haptic, isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
@@ -9,7 +9,7 @@ import { markdownToHtml, mentionQuery } from '../format.js'
 import Rich, { hasRichFormatting } from './Rich.jsx'
 import { LinkCard, urlsIn } from './LinkPreview.jsx'
 import { networkInfo } from '../networks.js'
-import { Avatar, NetBadge, TopBar, Icon, useMedia, usePhoto, ago, identityOf, nameColor } from './common.jsx'
+import { Avatar, NetBadge, TopBar, Icon, useMedia, usePhoto, ago, identityOf, nameColor, toast, copyText } from './common.jsx'
 import { ContactPrompt } from './PhoneBook.jsx'
 import { InviteBanner, PlanBanner } from './Lists.jsx'
 import { EMOJI_GRID, quickReactions, splitEmojis, reactionsFor, allowedReaction } from '../emoji.js'
@@ -207,6 +207,7 @@ export default function Thread({ ctx, item }) {
                 open={active === en.ev.event_id}
                 onOpen={() => setActive(en.ev.event_id)}
                 onReply={() => { setReplyTo(en); setEditing(null); setActive(null) }}
+                onCopy={() => { setActive(null); copyText(stripReply(en.ev.content?.body || '')).then((ok) => toast(ok ? 'Copied' : "Couldn't copy")) }}
                 onEdit={canEdit(rooms[en.roomId], en.ev, me) ? () => { setEditing(en); setReplyTo(null); setActive(null) } : null}
                 quick={quick}
                 onReact={(k) => { client.react(en.roomId, en.ev.event_id, k).catch(() => {}); setActive(null) }}
@@ -269,7 +270,7 @@ function useLongPress(onLong, ms = 420) {
       fired.current = false
       start.current = { x: e.clientX, y: e.clientY }
       clear()
-      timer.current = setTimeout(() => { fired.current = true; navigator.vibrate?.(8); onLong() }, ms)
+      timer.current = setTimeout(() => { fired.current = true; haptic('medium'); onLong() }, ms)
     },
     onPointerMove: (e) => {
       if (timer.current && start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) clear()
@@ -283,7 +284,7 @@ function useLongPress(onLong, ms = 420) {
   }
 }
 
-function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAvatar, status, seenHere, open, onOpen, onReply, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
+function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAvatar, status, seenHere, open, onOpen, onReply, onCopy, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
   const { client, model } = ctx
   const press = useLongPress(onOpen)
   const box = useRef(null)
@@ -341,7 +342,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
             <button onClick={onReply} aria-label="Reply" title="Reply"><Icon name="reply" size={22} /><span>Reply</span></button>
             {onEdit && <button onClick={onEdit} aria-label="Edit" title="Edit"><Icon name="edit" size={22} /><span>Edit</span></button>}
             {!deleted && <button onClick={onForward} aria-label="Forward" title="Forward"><Icon name="forward" size={22} /><span>Forward</span></button>}
-            {c.body && !deleted && <button onClick={() => navigator.clipboard?.writeText(stripReply(c.body))} aria-label="Copy" title="Copy"><Icon name="copy" size={22} /><span>Copy</span></button>}
+            {c.body && !deleted && <button onClick={onCopy} aria-label="Copy" title="Copy"><Icon name="copy" size={22} /><span>Copy</span></button>}
             {onDelete && !deleted && <button className="danger" onClick={onDelete} aria-label="Delete for everyone" title="Delete for everyone"><Icon name="trash" size={22} /><span>Delete</span></button>}
           </div>
         </div>
@@ -856,6 +857,24 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
     try { await client.sendFiles(target, items.map((x) => x.file), caption) } catch (er) { setErr(`Couldn't send: ${er.message}`) }
   }
 
+  // The mic needs a short hold (like WhatsApp / Telegram), so a stray tap doesn't start a
+  // recording. A firm tap in the hand says it started; then it records on its own (Send or
+  // the bin as before). A quick tap only says how.
+  const micTimer = useRef(null)
+  const micStop = () => { clearTimeout(micTimer.current); micTimer.current = null }
+  const micHold = {
+    onPointerDown: (e) => {
+      if (e.button && e.button !== 0) return
+      micStop()
+      micTimer.current = setTimeout(() => { micTimer.current = null; haptic('heavy'); startVoice() }, 350)
+    },
+    onPointerUp: () => { if (micTimer.current) { micStop(); toast('Hold to record') } },
+    onPointerLeave: micStop,
+    onPointerCancel: micStop,
+    onContextMenu: (e) => e.preventDefault(),
+    onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startVoice() } }, // keyboard: no hold
+  }
+
   async function startVoice() {
     setErr(null)
     try { await voice.start(net) } catch (e) {
@@ -935,7 +954,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
         </div>
       )}
       {voice.rec ? (
-        <div className="compose-row recording">
+        <div key="rec" className="compose-row recording">
           <button className="icon-btn danger" onClick={() => voice.stop(false)} aria-label="Cancel voice message"><Icon name="trash" /></button>
           <span className="rec-dot" />
           <span className="rec-time">{fmtDur(voice.elapsed)}</span>
@@ -943,7 +962,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
           <button className="send" onClick={() => voice.stop(true)} aria-label="Send voice message" style={color}><Icon name="send" /></button>
         </div>
       ) : (
-        <div className={`compose-row${dragging ? ' dragging' : ''}`} {...dropProps}>
+        <div key="compose" className={`compose-row${dragging ? ' dragging' : ''}`} {...dropProps}>
           {/* Phone: one paperclip that opens the attach sheet with your newest photos straight
               away (like Telegram), plus File / Location / Poll tabs. Mac: + opens the file
               picker, ··· has poll and location. */}
@@ -974,7 +993,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
           />
           {text.trim() || pending.length || !canRecord
             ? <button className="send" onPointerDown={keepTyping} onMouseDown={(e) => e.preventDefault()} onClick={sendTap} disabled={!text.trim() && !pending.length} aria-label="Send" style={color}><Icon name="send" /></button>
-            : <button className="send mic" onClick={startVoice} aria-label="Record voice message" style={color}><Icon name="mic" /></button>}
+            : <button className="send mic" {...micHold} aria-label="Hold to record a voice message" style={color}><Icon name="mic" /></button>}
         </div>
       )}
     </div>

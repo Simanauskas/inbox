@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -128,33 +129,53 @@ def whisper():
 
 
 CLEANUP_SECONDS = 12  # about how long Claude's clean-up takes
-RATE = 1.6  # Whisper seconds per second of audio on sky (first guess; learned as it goes)
+RATE = 0.5  # Whisper seconds per second of audio on sky, after the start-up (first guess; learned as it goes)
+MIN_SECONDS = 20  # start-up: even a few-second message takes about this long on sky
 
 
 def transcribe(ev, report=lambda pct, eta: None):
     """report(percent, seconds left) is called every few seconds while it works."""
     global RATE
     dur = ((ev["content"].get("info") or {}).get("duration") or 30000) / 1000
-    report(2, dur * RATE + CLEANUP_SECONDS)
-    with tempfile.TemporaryDirectory() as d:
-        path = os.path.join(d, "voice")
-        download(ev["content"]["url"], path)
-        t = time.time()
-        segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True)
-        dur = info.duration or dur
-        parts, last = [], 0.0
-        for seg in segs:
-            parts.append(seg.text.strip())
-            if time.time() - last > 3:
-                last = time.time()
-                done = max(0.02, min(0.98, seg.end / max(dur, 1)))
-                spent = time.time() - t
-                left = spent * (1 - done) / done + CLEANUP_SECONDS
-                report(int(done * 90), left)  # Whisper is the first 90 %
-        raw = " ".join(parts).strip()
-        heard = time.time() - t
-        if dur > 3:
-            RATE = 0.7 * RATE + 0.3 * (heard / dur)
+    report(2, MIN_SECONDS + dur * RATE + CLEANUP_SECONDS)
+    # Whisper hands back text in 30-second pieces, so a short message gives no sign of
+    # progress until it's done. A clock moves the line instead, from the start (download and
+    # language detection included), against how long this usually takes (learned); real
+    # progress from the pieces wins when it's further. It waits at 88 % rather than claim
+    # to be done early.
+    t = time.time()
+    expect = [MIN_SECONDS + dur * RATE]
+    real = [0.0]
+    stop = threading.Event()
+
+    def tick():
+        while not stop.wait(3):
+            spent = time.time() - t
+            done = max(real[0], min(0.98, spent / expect[0]))
+            left = max(2.0, expect[0] - spent) if real[0] < 0.02 else spent * (1 - done) / max(done, 0.02)
+            report(min(88, max(2, int(done * 90))), left + CLEANUP_SECONDS)  # Whisper is the first 90 %
+
+    ticker = threading.Thread(target=tick, daemon=True)
+    ticker.start()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "voice")
+            download(ev["content"]["url"], path)
+            segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True)
+            if info.duration:
+                dur = info.duration
+                expect[0] = MIN_SECONDS + dur * RATE
+            parts = []
+            for seg in segs:
+                parts.append(seg.text.strip())
+                real[0] = max(0.02, min(0.98, seg.end / max(dur, 1)))
+    finally:
+        stop.set()
+        ticker.join()
+    raw = " ".join(parts).strip()
+    heard = time.time() - t
+    if dur > 3:
+        RATE = 0.7 * RATE + 0.3 * max(0.1, (heard - MIN_SECONDS) / dur)  # per second, after the start-up
     if not raw:
         return {"text": "", "lang": info.language, "at": int(time.time() * 1000)}
     report(92, CLEANUP_SECONDS)

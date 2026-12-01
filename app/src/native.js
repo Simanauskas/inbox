@@ -171,6 +171,29 @@ export async function clearNativeNotifications(roomIds) {
   } catch {}
 }
 
+// --- Haptics (iPhone app): a light tap for every button, firmer for press-and-hold ---
+let hapticsMod = null
+export function haptic(kind = 'light') {
+  if (!isNative) return
+  const go = (m) => {
+    const { Haptics, ImpactStyle } = m
+    Haptics.impact({ style: kind === 'medium' ? ImpactStyle.Medium : kind === 'heavy' ? ImpactStyle.Heavy : ImpactStyle.Light }).catch(() => {})
+  }
+  if (hapticsMod) go(hapticsMod)
+  else import('@capacitor/haptics').then((m) => { hapticsMod = m; go(m) }).catch(() => {})
+}
+
+// Every tap on a button (or anything acting as one) answers with a light tap in the hand.
+export function buttonHaptics() {
+  if (!isNative) return () => {}
+  const on = (e) => {
+    const b = e.target.closest?.('button, [role="button"], a[href], .row, label')
+    if (b && !b.disabled) haptic('light')
+  }
+  document.addEventListener('click', on, { capture: true })
+  return () => document.removeEventListener('click', on, { capture: true })
+}
+
 // Touch screens: tap anywhere outside a text field to put the keyboard away (there's no
 // "Done" button above it). Not inside the chat's message box area, where buttons like
 // send must keep the keyboard up.

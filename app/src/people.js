@@ -578,8 +578,7 @@ function collectRelations(roomList) {
       } else if (e.type === 'm.reaction' && rel.rel_type === 'm.annotation') {
         const map = (reactions[rel.event_id] ||= {})
         const entry = (map[rel.key] ||= { key: rel.key, count: 0, senders: [] })
-        entry.count++
-        entry.senders.push(e.sender)
+        if (!entry.senders.includes(e.sender)) { entry.count++; entry.senders.push(e.sender) } // one per person (bridges can repeat one)
       }
     }
   }

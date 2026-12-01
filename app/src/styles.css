@@ -176,8 +176,8 @@ li:last-child .row-main { border-bottom: 0; }
 .audio audio { height: 36px; max-width: 240px; }
 .file { text-decoration: underline; text-align: left; }
 .reactions { display: flex; gap: 4px; margin: -4px 8px 0; z-index: 1; }
-.reactions span { background: var(--surface); border: 1px solid var(--line); border-radius: 99px; font-size: 13px; padding: 0 6px; }
-.reactions span.mine { border-color: var(--accent); }
+.reactions button { background: var(--surface); border: 1px solid var(--line); border-radius: 99px; font-size: 13px; padding: 1px 7px; color: inherit; min-height: 24px; }
+.reactions button.mine { border-color: var(--accent); }
 .failed { color: var(--danger); font-size: 12px; margin: 2px 6px; }
 .actions { display: flex; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 3px; margin-top: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); z-index: 3; }
 .actions button { padding: 4px 7px; border-radius: 99px; font-size: 18px; display: grid; place-items: center; }
@@ -808,3 +808,9 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .voice-type input { flex: 1; min-height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); padding: 0 16px; }
 @media (prefers-reduced-motion: reduce) { .voice-orb, .voice-orb::after { animation: none !important; transition: none; } }
 .history-note { padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px); color: var(--muted); font-size: 13px; text-align: center; border-top: 1px solid var(--line); background: var(--surface); }
+
+/* who reacted (tap a reaction under a message) */
+.who-reacted .who-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 0 6px; }
+.who-reacted ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.who-reacted li { display: flex; align-items: center; gap: 12px; padding: 8px 6px; }
+.who-reacted .who-emoji { font-size: 22px; }

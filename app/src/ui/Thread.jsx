@@ -294,6 +294,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
   const box = useRef(null)
   // the bar floats above the message (below it if the message is at the top of the screen)
   const [below, setBelow] = useState(false)
+  const [who, setWho] = useState(null) // the reaction tapped: show who put it
   useLayoutEffect(() => { if (open && box.current) setBelow(box.current.getBoundingClientRect().top < 150) }, [open])
   const { ev, roomId, reactions } = en
   const room = client.rooms[roomId]
@@ -332,9 +333,13 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
       )}
       {reactions && (
         <div className="reactions">
-          {Object.values(reactions).map((r) => <span key={r.key} className={r.senders.includes(client.userId) ? 'mine' : ''}>{r.key}{r.count > 1 && ` ${r.count}`}</span>)}
+          {Object.values(reactions).map((r) => (
+            <button key={r.key} className={r.senders.includes(client.userId) ? 'mine' : ''} aria-label={`${r.key} ${r.count}: see who reacted`}
+              onClick={(e) => { e.stopPropagation(); setWho(r.key) }}>{r.key}{r.count > 1 && ` ${r.count}`}</button>
+          ))}
         </div>
       )}
+      {who && createPortal(<WhoReacted client={client} room={room} reactions={reactions} first={who} onClose={() => setWho(null)} />, document.body)}
       {open && !ev.local && (
         <div className={`actions ${below ? 'below' : 'above'}`} onClick={(e) => e.stopPropagation()} role="toolbar" aria-label="Message actions">
           {!deleted && !ro && (
@@ -1304,6 +1309,34 @@ function Transcript({ client, room, ev }) {
 
 // "Transcribing 45% · ~12 s left" with a line that fills; the seconds count down here
 // between sky's updates (every ~3 s).
+// Who reacted: every reaction on the message with the people behind it, the tapped one first
+function WhoReacted({ client, room, reactions, first, onClose }) {
+  const list = Object.values(reactions || {}).sort((a, b) => (a.key === first ? -1 : b.key === first ? 1 : b.count - a.count))
+  const person = (uid) => {
+    const m = room?.members?.[uid] || {}
+    return uid === client.userId ? { name: 'You', avatar: m.avatarUrl } : { name: cleanName(m.displayname || uid), avatar: m.avatarUrl }
+  }
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet who-reacted" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Reactions">
+        <div className="who-head"><b>Reactions</b><button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button></div>
+        <ul>
+          {list.flatMap((r) => [...new Set(r.senders)].map((uid) => {
+            const p = person(uid)
+            return (
+              <li key={r.key + uid}>
+                <Avatar client={client} mxc={p.avatar} name={p.name} size={36} />
+                <span className="grow">{p.name}</span>
+                <span className="who-emoji">{r.key}</span>
+              </li>
+            )
+          }))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
 // "Writing it out… 45%" while sky turns his dictation into text
 function DictateProgress({ p }) {
   const [, tick] = useState(0)

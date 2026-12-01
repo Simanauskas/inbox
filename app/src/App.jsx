@@ -298,7 +298,7 @@ function Main({ session, onLogout }) {
     return () => off()
   }, [client.synced])
 
-  // Voice mode (Asistentas): from the Action Button (App Intent) or the mic in the Inbox header
+  // Voice mode (Tony): from the Action Button (App Intent) or the mic in the Inbox header
   const [voice, setVoice] = useState(false)
   useEffect(() => {
     const open = () => setVoice((v) => (v ? v : Date.now()))

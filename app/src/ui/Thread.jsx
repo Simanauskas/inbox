@@ -373,11 +373,49 @@ function MessageBody({ client, ev, members, room }) {
     case 'm.location': return <a href={geoLink(c.geo_uri)} target="_blank" rel="noreferrer">📍 {c.body || 'Location'}</a>
     case 'm.emote': return <span className="text"><i>* {c.body}</i></span>
     default: {
+      if (c['fit.simas.tony.card'] || c['fit.simas.tony.options']?.length) return <TonyMessage client={client} room={room} c={c} />
       const text = hasRichFormatting(c) ? <Rich html={c.formatted_body} members={members} /> : <span className="text">{linkify(stripReply(c.body || ''))}</span>
       const url = c.msgtype === 'm.text' || !c.msgtype ? urlsIn(stripReply(c.body || ''))[0] : null
       return url ? <>{text}<LinkCard client={client} content={c} url={url} /></> : text
     }
   }
+}
+
+// Tony (the assistant, @tony) answers with a card to confirm (Send / Add) or a few answers to tap.
+// Tapping sends that answer as an ordinary message ("taip" / "ne" / the option), so the chat stays a
+// plain conversation that also works in any other Matrix app.
+export function TonyMessage({ client, room, c }) {
+  const [picked, setPicked] = useState(null)
+  const card = c['fit.simas.tony.card']
+  const options = c['fit.simas.tony.options'] || []
+  const text = card ? (c.body || '').split('\n\n')[0] : c.body || ''
+  const answer = (label, reply) => {
+    if (picked || !room?.id) return
+    setPicked(label)
+    client.send(room.id, { msgtype: 'm.text', body: reply }).catch(() => setPicked(null))
+  }
+  return (
+    <span className="tony">
+      <span className="text">{linkify(text)}</span>
+      {card?.cards?.map((k, i) => (
+        <span key={i} className="tony-card">
+          <span className="tony-card-who">{k.kind === 'event' ? '📅 ' : '✉️ '}{k.who}{k.kind !== 'event' && k.network ? ` · ${k.network}` : ''}</span>
+          <span className="tony-card-text">{k.text}</span>
+        </span>
+      ))}
+      {card?.confirm && (
+        <span className="tony-actions">
+          <button className={`tony-btn ${picked === 'no' ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer('no', 'ne') }}>{card.no || 'Ne'}</button>
+          <button className={`tony-btn primary ${picked === 'yes' ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer('yes', 'taip') }}>{card.yes || 'Taip'}</button>
+        </span>
+      )}
+      {options.length > 0 && (
+        <span className="tony-options">
+          {options.map((o) => <button key={o} className={`tony-chip ${picked === o ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer(o, o) }}>{o}</button>)}
+        </span>
+      )}
+    </span>
+  )
 }
 
 // Bridges put the file name in body; if there's a separate caption, show it.

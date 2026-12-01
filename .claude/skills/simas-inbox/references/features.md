@@ -203,9 +203,9 @@ under the player; previews show "🎤 <text>".
   `fit.simas.inbox.health` (ignored if not checked for a day). Settings › Connected apps shows the problem
   on that bridge's row. The old blue "sign-in needs renewing" bar is gone.
 
-## Voice mode — Asistentas (Dec 2026)
+## Voice mode and chat — Tony, the assistant (Dec 2026)
 
-- Opens from the **Action Button / Shortcuts / Siri** ("Ask Asistentas", App Intent in
+- Opens from the **Action Button / Shortcuts / Siri** ("Ask Tony", App Intent in
   `app/ios/App/App/AssistantIntent.swift`; the plugin's `takeAssistantRequest` + `assistant` event hand it
   to the web app) or the **mic in the Inbox header** (Mac too). `app/src/ui/Voice.jsx`, `app/src/assistant.js`.
 - Listens at once and ends the turn itself (`vadStep`: noise floor, then ~1.1 s of quiet; tested in
@@ -215,3 +215,8 @@ under the player; previews show "🎤 <text>".
 - Server: the separate assistant service on sky (`/root/assistant`, https://assistant.simas.fit; not part of this
   repo): OpenAI speech-to-text, Claude decides, OpenAI voice for the spoken reply (`/speech/<id>.mp3`). The
   app signs in with its Matrix token (server checks whoami = @s).
+- **Tony's chat**: the Matrix account `@tony` has a direct chat with him (made by the assistant service). Typed
+  messages, dictation and voice notes go to the same brain; voice-mode exchanges are copied in (his words marked
+  `fit.simas.tony.mirror`). Tony's messages may carry `fit.simas.tony.card` (things to confirm: Taip / Ne buttons)
+  and `fit.simas.tony.options` (answers to tap); `TonyMessage` in Thread.jsx draws them and a tap sends the answer
+  as a plain message.

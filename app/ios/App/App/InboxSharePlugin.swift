@@ -24,7 +24,7 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "takeAssistantRequest", returnType: CAPPluginReturnPromise),
     ]
 
-    // "Ask Asistentas" (AssistantIntent.swift): tell the web app while it runs; when Inbox was
+    // "Ask Tony" (AssistantIntent.swift): tell the web app while it runs; when Inbox was
     // closed, the web app asks with takeAssistantRequest once it has loaded.
     override public func load() {
         NotificationCenter.default.addObserver(forName: assistantRequested, object: nil, queue: .main) { [weak self] _ in

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { isNative, lockEnabled, setLockEnabled, biometryName, unlock, nativePushState, startNativePush, openExternal, pushError } from '../native.js'
 import { go, back } from '../router.js'
-import { PEOPLE_TYPE } from '../matrix.js'
+import { PEOPLE_TYPE, VOCAB_TYPE } from '../matrix.js'
 import { normConfig } from '../people.js'
 import { pushState, enablePush, disablePush } from '../push.js'
 import { NetBadge, TopBar, toast, copyText } from './common.jsx'
@@ -135,6 +135,9 @@ export default function Settings({ ctx }) {
         <h3 className="section">Reply suggestions</h3>
         <SuggestionsStatus client={client} />
 
+        <h3 className="section">Dictation words</h3>
+        <VocabSettings client={client} />
+
         <h3 className="section">Reactions</h3>
         <Reactions client={client} cfg={cfg} />
 
@@ -252,6 +255,48 @@ function SuggestionsStatus({ client }) {
         <pre className="cmd" onClick={() => copy(RENEW_2)}>{RENEW_2}</pre>
         <p className="hint">Tap a command to copy it.</p>
       </>}
+    </div>
+  )
+}
+
+// Names and words for dictation and voice transcripts (server/transcribe): his own, the ones
+// learned from what he corrects in dictated messages, plus his contacts' names automatically.
+const LEARNED_AFTER = 2
+function VocabSettings({ client }) {
+  const doc = client.accountData[VOCAB_TYPE] || {}
+  const [word, setWord] = useState('')
+  const removed = new Set((doc.removed || []).map((w) => w.toLowerCase()))
+  const mine = (doc.words || []).filter((w) => !removed.has(w.toLowerCase()))
+  const learned = Object.entries(doc.edits || {}).filter(([w, e]) => e.count >= LEARNED_AFTER && !removed.has(w.toLowerCase()))
+  const add = (e) => {
+    e.preventDefault()
+    const w = word.trim()
+    if (!w) return
+    setWord('')
+    client.updateVocab((d) => {
+      d.removed = d.removed.filter((x) => x.toLowerCase() !== w.toLowerCase())
+      if (!d.words.some((x) => x.toLowerCase() === w.toLowerCase())) d.words.push(w)
+    }).catch(() => {})
+  }
+  const drop = (w) => client.updateVocab((d) => {
+    d.words = d.words.filter((x) => x !== w)
+    if (d.edits[w]) d.removed.push(w) // learned: don't learn it back
+  }).catch(() => {})
+  return (
+    <div className="vocab">
+      <p className="hint">Names and words that voice transcripts and dictation should get right, like your dog's name. Your contacts' names are included automatically, and words you correct in dictated messages are learned after the second time.</p>
+      <form className="vocab-add" onSubmit={add}>
+        <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="Add a name or word (e.g. Kraulis)" enterKeyHint="done" aria-label="Add a word" />
+        <button className="pill" disabled={!word.trim()}>Add</button>
+      </form>
+      {(mine.length > 0 || learned.length > 0) && (
+        <div className="vocab-words">
+          {mine.map((w) => <span key={w} className="chip">{w}<button onClick={() => drop(w)} aria-label={`Remove ${w}`}>×</button></span>)}
+          {learned.map(([w, e]) => (
+            <span key={w} className="chip learned" title={`Learned: heard as ${(e.from || []).join(', ')}`}>{w}<small>learned</small><button onClick={() => drop(w)} aria-label={`Remove ${w}`}>×</button></span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

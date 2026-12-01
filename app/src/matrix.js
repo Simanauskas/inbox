@@ -22,6 +22,7 @@ const SYNC_FILTER = filter(20)
 // What's kept on the device so the app opens instantly next time.
 const CACHE_VERSION = 1
 const CACHE_EVENTS_PER_ROOM = 15
+export const VOCAB_TYPE = 'fit.simas.inbox.vocab' // his words: names Whisper should know (server/transcribe)
 const DICTATE_TYPE = 'fit.simas.inbox.dictate' // dictated messages, written out on sky (server/transcribe)
 const MEDIA_BUDGET = 300 * 1024 * 1024 // photos, videos and voice kept in memory
 
@@ -658,7 +659,7 @@ export class Client {
   // Dictation: the recording goes to sky (uploaded, not sent to anyone); sky writes it out
   // (Whisper + Claude) into global account data fit.simas.inbox.dictate. onProgress gets
   // { progress, eta } while it works; resolves with { text, lang }.
-  async dictate(blob, durationMs, onProgress = () => {}) {
+  async dictate(blob, durationMs, onProgress = () => {}, roomId = null) {
     const type = (blob.type || 'audio/webm').split(';')[0]
     const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'
     const mxc = await this.upload(new File([blob], `Dictation.${ext}`, { type }))
@@ -666,7 +667,7 @@ export class Client {
     const path = `/_matrix/client/v3/user/${enc(this.userId)}/account_data/${DICTATE_TYPE}`
     let doc = {}
     try { doc = await this.api('GET', path) } catch {}
-    doc.requests = [...(doc.requests || []), { id, mxc, ms: Math.round(durationMs) }]
+    doc.requests = [...(doc.requests || []), { id, mxc, ms: Math.round(durationMs), ...(roomId ? { room: roomId } : {}) }]
     doc.r = { ...(doc.r || {}), [id]: { pending: true, progress: 1, at: Date.now() } }
     this.accountData[DICTATE_TYPE] = doc
     await this.api('PUT', path, doc)
@@ -682,6 +683,28 @@ export class Client {
       const done = () => { this.listeners.delete(check); clearTimeout(t) }
       this.listeners.add(check)
       check()
+    })
+  }
+
+  // His words for dictation and transcripts (server/transcribe): words he adds, words he
+  // took out, and corrections learned from his dictated messages ({ from, to } pairs).
+  async updateVocab(change) {
+    const path = `/_matrix/client/v3/user/${enc(this.userId)}/account_data/${VOCAB_TYPE}`
+    let doc = {}
+    try { doc = await this.api('GET', path) } catch {}
+    doc = { words: [], removed: [], edits: {}, ...doc }
+    change(doc)
+    this.accountData[VOCAB_TYPE] = doc
+    this.emit()
+    await this.api('PUT', path, doc)
+  }
+  learnWords(fixes) {
+    if (!fixes.length) return Promise.resolve()
+    return this.updateVocab((doc) => {
+      for (const { from, to } of fixes) {
+        const e = doc.edits[to] || { count: 0, from: [] }
+        doc.edits[to] = { count: e.count + 1, from: [...new Set([...e.from, from])].slice(-5), at: Date.now() }
+      }
     })
   }
 

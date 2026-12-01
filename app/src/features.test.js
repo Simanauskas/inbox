@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { markdownToHtml, mentionQuery } from './format.js'
+import { markdownToHtml, mentionQuery, wordFixes } from './format.js'
 import { reactionsFor, allowedReaction } from './emoji.js'
 import { pollOf, tallyPoll, mergedTimeline, previewText, canDelete, isDisplayable } from './people.js'
 
@@ -74,4 +74,12 @@ test('the Mac-free iMessage bridge counts as iMessage, with the number from its 
   const { guessFromUser, phoneFromUser } = await import('./networks.js')
   assert.equal(guessFromUser('@imessage2_tel=2b37061234567:x'), 'imessage')
   assert.equal(phoneFromUser('@imessage2_tel=2b37061234567:x'), '37061234567')
+})
+
+test('dictation: learns the words he corrected, not rewording', () => {
+  assert.deepEqual(wordFixes('Einu pasivaikščioti su krauliu.', 'Einu pasivaikščioti su Krauliu.'), [{ from: 'krauliu', to: 'Krauliu' }])
+  assert.deepEqual(wordFixes('Einu su krolio dubeniu', 'Einu su Kraulio dubeniu'), [{ from: 'krolio', to: 'Kraulio' }])
+  assert.deepEqual(wordFixes('Popkis parašys rytoj', 'Popkis parašys poryt'), []) // a different word, not a mishearing
+  assert.deepEqual(wordFixes('labas kaip sekasi', 'labas, kaip tau sekasi?'), []) // added word
+  assert.deepEqual(wordFixes('Gerai. (tekstas padiktuotas)', 'Gerai! (tekstas padiktuotas)'), []) // punctuation only
 })

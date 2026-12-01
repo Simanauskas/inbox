@@ -5,7 +5,7 @@ import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
 import { chooseChannel, mergedTimeline, stripReply, previewText, cleanName, deliveryStatus, normConfig, canEdit, canDelete, pollOf, tallyPoll, POLL_START } from '../people.js'
-import { markdownToHtml, mentionQuery } from '../format.js'
+import { markdownToHtml, mentionQuery, wordFixes } from '../format.js'
 import Rich, { hasRichFormatting } from './Rich.jsx'
 import { LinkCard, urlsIn } from './LinkPreview.jsx'
 import { networkInfo } from '../networks.js'
@@ -706,13 +706,15 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
   // Text instead of voice: sky writes the recording out (proper spelling and punctuation), it
   // lands in the box with a short note that it was dictated, and he checks it and sends.
   const [dictating, setDictating] = useState(null) // { progress, eta } while sky works on it
+  const dictated = useRef(null)
   async function dictate(blob, ms) {
     setDictating({ progress: 1 })
     try {
-      const { text: said, lang } = await client.dictate(blob, ms, (p) => setDictating({ progress: p.progress, eta: p.eta }))
+      const { text: said, lang } = await client.dictate(blob, ms, (p) => setDictating({ progress: p.progress, eta: p.eta }), target)
       if (!said.trim()) { setErr("Didn't catch any words in that recording."); return }
       const note = lang === 'en' ? '(dictated, may contain errors)' : '(tekstas padiktuotas, gali būti klaidų)'
       const full = `${said.trim()} ${note}`
+      dictated.current = said.trim() // to learn from what he corrects before sending
       setText((t) => (t.trim() ? `${t.trimEnd()} ${full}` : full))
       setTimeout(() => { const el = area.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }, 0)
     } catch (e) {
@@ -769,6 +771,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
 
   function onChange(e) {
     setText(e.target.value)
+    if (!e.target.value) dictated.current = null
     if (Date.now() - typingAt.current > 4000 && e.target.value) { typingAt.current = Date.now(); client.typing(target, true) }
   }
 
@@ -783,6 +786,11 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
       return
     }
     if (!body) return
+    if (dictated.current) {
+      // words he fixed in the dictated text (a misheard name…) teach sky his vocabulary
+      client.learnWords(wordFixes(dictated.current, body)).catch(() => {})
+      dictated.current = null
+    }
     setText('')
     setErr(null)
     typingAt.current = 0

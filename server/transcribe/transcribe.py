@@ -128,6 +128,95 @@ def cleanup(text, system=CLEANUP, lo=0.5, hi=1.6):
     return text
 
 
+# --- His words: names and words Whisper should know --------------------------------------
+# From account data fit.simas.inbox.vocab = {"words": [...his own], "removed": [...],
+# "edits": {word: {"count", "from": [...]}}} (the app learns "edits" from how he corrects his
+# dictated messages; a correction seen twice counts), plus the names in his phone book and
+# of the people he talks to (most talked-to first). Whisper gets a short list as hints
+# (its prompt is small); Claude gets all of it, with the corrections.
+
+VOCAB = "fit.simas.inbox.vocab"
+LEARNED_AFTER = 2
+_vocab = {"at": 0}
+
+
+def media_json(pointer_type):
+    try:
+        p = matrix("GET", f"/_matrix/client/v3/user/{q(USER)}/account_data/{pointer_type}")
+        server, mid = p["url"][6:].split("/", 1)
+        req = urllib.request.Request(f"{HS}/_matrix/client/v1/media/download/{q(server)}/{q(mid)}?user_id={q(USER)}",
+                                     headers={"Authorization": f"Bearer {TOKEN}"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def name_words(name):
+    """'Rokas P. (tennis)' → ['Rokas']: real name words only."""
+    name = re.sub(r"\(.*?\)|[0-9+@]", " ", name or "")
+    return [w for w in re.findall(r"[^\W\d_][^\W\d_'’-]*(?:[-'’][^\W\d_]+)?", name) if len(w) >= 3 and w[0].isupper()]
+
+
+def vocabulary():
+    """{"mine", "learned", "fixes": {word: [heard as]}, "names": [ranked], "room_names": {room: [names]}} (10 min cache)."""
+    if time.time() - _vocab["at"] < 600:
+        return _vocab
+    try:
+        doc = matrix("GET", f"/_matrix/client/v3/user/{q(USER)}/account_data/{VOCAB}")
+    except Exception:  # noqa: BLE001
+        doc = {}
+    removed = {w.lower() for w in doc.get("removed", [])}
+    mine = [w for w in doc.get("words", []) if w.lower() not in removed]
+    edits = {w: e for w, e in (doc.get("edits") or {}).items() if e.get("count", 0) >= LEARNED_AFTER and w.lower() not in removed}
+    ranked, room_names = [], {}
+    crm = media_json("fit.simas.inbox.crm") or {}
+    for p in sorted((crm.get("people") or {}).values(), key=lambda p: -((p.get("stats") or {}).get("m365") or 0)):
+        words = name_words(p.get("name"))
+        ranked += words
+        for room in p.get("rooms") or []:
+            room_names.setdefault(room if isinstance(room, str) else room.get("id", ""), []).extend(words)
+    contacts = media_json("fit.simas.inbox.contacts") or {}
+    for c in (contacts.values() if isinstance(contacts, dict) else contacts):
+        ranked += name_words(c.get("n") if isinstance(c, dict) else "")
+    seen, names = set(), []
+    for w in ranked:
+        if w.lower() not in seen and w.lower() not in removed:
+            seen.add(w.lower())
+            names.append(w)
+    _vocab.update(at=time.time(), mine=mine, learned=list(edits), fixes={w: e.get("from", [])[-3:] for w, e in edits.items()},
+                  names=names, room_names=room_names)
+    return _vocab
+
+
+def hotwords(room=None):
+    """Whisper hints: his words, learned words, who's speaking, then the people he talks to most."""
+    v = vocabulary()
+    out, seen = [], set()
+    for w in v["mine"] + v["learned"] + v["room_names"].get(room, []) + v["names"]:
+        if w.lower() not in seen:
+            seen.add(w.lower())
+            out.append(w)
+        if len(out) >= 50:
+            break
+    return ", ".join(out) or None
+
+
+def vocab_note(room=None):
+    """For Claude: the words to spell right, and what Whisper tends to hear instead."""
+    v = vocabulary()
+    words = list(dict.fromkeys(v["mine"] + v["learned"] + v["room_names"].get(room, []) + v["names"][:400]))
+    if not words:
+        return ""
+    note = (" Names and words he uses, for spelling only: " + ", ".join(words) + ". Use one of these only when the "
+            "speech clearly says that very word (in any grammatical form); never put a different name in place of one "
+            "that was said, and keep nicknames and unknown names as they were heard.")
+    fixes = [f'"{", ".join(h)}" → "{w}"' for w, h in v["fixes"].items() if h]
+    if fixes:
+        note += " The recognizer has misheard these before: " + "; ".join(fixes) + "."
+    return note
+
+
 # --- Whisper ---------------------------------------------------------------------------
 
 _model = None
@@ -148,7 +237,7 @@ RATE = 0.5  # Whisper seconds per second of audio on sky, after the start-up (fi
 MIN_SECONDS = 20  # start-up: even a few-second message takes about this long on sky
 
 
-def transcribe(ev, report=lambda pct, eta: None, dictation=False):
+def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
     """report(percent, seconds left) is called every few seconds while it works."""
     global RATE
     dur = ((ev["content"].get("info") or {}).get("duration") or 30000) / 1000
@@ -176,7 +265,11 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "voice")
             download(ev["content"]["url"], path)
-            segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True)
+            try:
+                hints = hotwords(room)
+            except Exception:  # noqa: BLE001
+                hints = None
+            segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True, hotwords=hints)
             if info.duration:
                 dur = info.duration
                 expect[0] = MIN_SECONDS + dur * RATE
@@ -195,7 +288,11 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False):
         return {"text": "", "lang": info.language, "at": int(time.time() * 1000)}
     report(92, CLEANUP_SECONDS)
     # dictation may lose fillers and false starts, so it can come out much shorter
-    text = cleanup(raw, DICTATION, 0.3, 1.4) if dictation else cleanup(raw)
+    try:
+        note = vocab_note(room)
+    except Exception:  # noqa: BLE001
+        note = ""
+    text = cleanup(raw, DICTATION + note, 0.3, 1.4) if dictation else cleanup(raw, CLEANUP + note)
     log(f"voice message ({info.language}, {heard:.0f}s + clean-up) transcribed")
     out = {"text": text, "lang": info.language, "at": int(time.time() * 1000)}
     if text != raw:
@@ -237,7 +334,7 @@ def handle(room, ev, doc=None):
 
     report(0, 0)
     try:
-        doc["t"][eid] = transcribe(ev, report)
+        doc["t"][eid] = transcribe(ev, report, room=room)
     except Exception as e:  # noqa: BLE001
         log("transcription failed:", str(e)[:150])
         doc["t"][ev["event_id"]] = {"error": "Couldn't transcribe this one", "at": int(time.time() * 1000)}
@@ -263,38 +360,50 @@ def requested(room, doc):
 
 
 def dictate(doc):
-    """His dictated messages: the recording → finished text, back in the same account data."""
-    for req in list(doc.get("requests", [])):
+    """His dictated messages: the recording → finished text, back in the same account data.
+    Every save re-reads the latest copy and changes only this request's entry, so a request
+    the app adds meanwhile (or an older copy from sync) never overwrites anything."""
+    path = f"/_matrix/client/v3/user/{q(USER)}/account_data/{DICTATE}"
+
+    def fresh():
+        try:
+            return matrix("GET", path)
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def put(rid, entry, finished):
+        cur = fresh()
+        cur.setdefault("r", {})[rid] = entry
+        if finished:
+            cur["requests"] = [x for x in cur.get("requests", []) if x.get("id") != rid]
+        if len(cur["r"]) > DICTATE_KEEP:
+            cur["r"] = dict(sorted(cur["r"].items(), key=lambda kv: kv[1].get("at", 0))[-DICTATE_KEEP:])
+        matrix("PUT", path, cur)
+
+    for req in fresh().get("requests", []) if doc.get("requests") else []:
         rid = req.get("id")
-        state = (doc.get("r") or {}).get(rid) or {}
+        state = (fresh().get("r") or {}).get(rid) or {}
         if not rid or state.get("text") is not None or state.get("error"):
-            doc["requests"] = [x for x in doc["requests"] if x.get("id") != rid]
+            if rid:
+                put(rid, state, True)
             continue
-        r = doc.setdefault("r", {})
 
-        def save_dictate():
-            if len(doc["r"]) > DICTATE_KEEP:
-                doc["r"] = dict(sorted(doc["r"].items(), key=lambda kv: kv[1].get("at", 0))[-DICTATE_KEEP:])
-            matrix("PUT", f"/_matrix/client/v3/user/{q(USER)}/account_data/{DICTATE}", doc)
-
-        def report(pct, left):
+        def report(pct, left, rid=rid):
             now = int(time.time() * 1000)
-            r[rid] = {"pending": True, "progress": int(pct), "eta": now + int(max(0, left) * 1000), "at": now}
             try:
-                save_dictate()
+                put(rid, {"pending": True, "progress": int(pct), "eta": now + int(max(0, left) * 1000), "at": now}, False)
             except Exception:  # noqa: BLE001
                 pass
 
         ev = {"content": {"url": req.get("mxc", ""), "info": {"duration": req.get("ms") or 30000}}}
         try:
-            out = transcribe(ev, report, dictation=True)
-            r[rid] = {"text": out.get("text", ""), "lang": out.get("lang"), "at": int(time.time() * 1000)}
+            out = transcribe(ev, report, dictation=True, room=req.get("room"))
+            entry = {"text": out.get("text", ""), "lang": out.get("lang"), "at": int(time.time() * 1000)}
             log(f"dictation ({out.get('lang')}) written out")
         except Exception as e:  # noqa: BLE001
             log("dictation failed:", str(e)[:150])
-            r[rid] = {"error": "Couldn't write it out", "at": int(time.time() * 1000)}
-        doc["requests"] = [x for x in doc["requests"] if x.get("id") != rid]
-        save_dictate()
+            entry = {"error": "Couldn't write it out", "at": int(time.time() * 1000)}
+        put(rid, entry, True)
 
 
 def main():

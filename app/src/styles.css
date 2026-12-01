@@ -741,3 +741,11 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .dictate-btn { height: 44px; padding: 0 14px; border-radius: 22px; background: var(--surface-2); color: var(--accent); font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .dictate-btn span { font-weight: 600; font-size: 14px; }
 .dictate-progress { margin: 2px 6px 8px; }
+
+/* Settings › Dictation words */
+.vocab-add { display: flex; gap: 8px; margin: 8px 0; }
+.vocab-add input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 12px; font-size: 16px; }
+.vocab-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.vocab-words .chip { gap: 4px; }
+.vocab-words .chip small { color: var(--muted); font-size: 11px; }
+.vocab-words .chip button { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 0 0 2px; }

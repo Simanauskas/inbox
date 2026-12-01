@@ -83,3 +83,19 @@ test('dictation: learns the words he corrected, not rewording', () => {
   assert.deepEqual(wordFixes('labas kaip sekasi', 'labas, kaip tau sekasi?'), []) // added word
   assert.deepEqual(wordFixes('Gerai. (tekstas padiktuotas)', 'Gerai! (tekstas padiktuotas)'), []) // punctuation only
 })
+
+test('Facebook history rooms: shown with their live chat, never sent to, others under History', async () => {
+  const { buildModel, chooseChannel } = await import('./people.js')
+  const ME = '@me:x', now = Date.now()
+  const msg = (id, s, t) => ({ event_id: id, type: 'm.room.message', sender: s, origin_server_ts: t, content: { msgtype: 'm.text', body: 'x' } })
+  const room = (id, extra = {}) => ({ id, membership: 'join', name: null, members: { [ME]: { membership: 'join' }, ['@facebook_1:x']: { displayname: 'Jonas', membership: 'join' } }, heroes: [], joinedCount: 2, bridge: { protocol: { id: 'facebookgo' }, 'com.beeper.room_type': 'dm' }, timeline: [msg('$' + id, '@facebook_1:x', now)], byId: {}, receipts: {}, typing: [], ...extra })
+  const hist = (id, forRooms, who) => ({ ...room(id), members: { [ME]: { membership: 'join' }, [who]: { displayname: 'Old Friend', membership: 'join' } }, bridge: { protocol: { id: 'facebook' }, 'com.beeper.room_type': 'dm' }, archive: { source: 'facebook', for_rooms: forRooms }, timeline: [msg('$h' + id, who, now - 1e10)] })
+  const rooms = { live: room('live'), h1: hist('h1', ['live'], '@fbh_a:x'), h2: hist('h2', [], '@fbh_b:x') }
+  const m = buildModel(rooms, {}, ME, {})
+  const jonas = m.items.find((i) => i.rooms.includes('live'))
+  assert.deepEqual(jonas.rooms.sort(), ['h1', 'live'])
+  assert.equal(chooseChannel(jonas, rooms, ME).roomId, 'live')
+  const old = m.items.find((i) => i.rooms.includes('h2'))
+  assert.equal(old.history, true)
+  assert.equal(chooseChannel(old, rooms, ME).roomId, null)
+})

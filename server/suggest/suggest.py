@@ -129,7 +129,8 @@ class Memory:
 def is_text(ev):
     c = ev.get("content") or {}
     return ev.get("type") == "m.room.message" and c.get("msgtype") in ("m.text", "m.emote") and isinstance(c.get("body"), str) \
-        and not (c.get("m.relates_to") or {}).get("rel_type") == "m.replace"
+        and not (c.get("m.relates_to") or {}).get("rel_type") == "m.replace" \
+        and c.get("inbox_archive") != "1"  # old history imported from the Facebook download
 
 
 # Never learn or suggest secrets or machine text: commands, keys, account numbers, passwords.

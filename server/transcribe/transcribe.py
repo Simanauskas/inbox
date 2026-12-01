@@ -92,8 +92,10 @@ def download(mxc, dest):
         f.write(r.read())
 
 
-def is_voice(ev):
+def is_voice(ev, requested=False):
     c = ev.get("content") or {}
+    if c.get("inbox_archive") == "1" and not requested:  # imported history: transcribed only on request
+        return False
     if ev.get("type") != "m.room.message" or c.get("msgtype") != "m.audio" or not str(c.get("url", "")).startswith("mxc://"):
         return False
     dur = (c.get("info") or {}).get("duration") or 0
@@ -364,7 +366,7 @@ def requested(room, doc):
         except Exception:  # noqa: BLE001
             doc["requests"] = [r for r in doc["requests"] if r != eid]
             continue
-        if is_voice(ev):
+        if is_voice(ev, requested=True):
             (doc.setdefault("t", {})).pop(eid, None)
             doc = handle(room, ev, doc)
 

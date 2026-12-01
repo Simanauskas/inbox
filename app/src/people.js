@@ -215,6 +215,8 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
       kind, network: networkOf(room), title, remote, phone, email, lastTs: lastActivity(room),
       contact: cm?.contact || null, contactBy: cm?.by || null,
       muted: muted.has(room.id),
+      // old history imported from the Facebook download (read-only), and the live chats it belongs to
+      archive: !!room.archive, forRooms: room.archive?.for_rooms || [],
     }
   }
 
@@ -225,6 +227,20 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
     const prs = (p.rooms || []).filter((id) => info[id] && !owner[id] && info[id].kind !== 'group' && info[id].kind !== 'space')
     for (const id of prs) owner[id] = pid
     if (prs.length) people.push({ pid, p, rooms: prs })
+  }
+
+  // history rooms go with the live chat they belong to (that person's thread)
+  const attach = {} // live room -> [history rooms]
+  for (const [id, i] of Object.entries(info)) {
+    if (!i.archive || owner[id]) continue
+    const live = i.forRooms.find((r) => info[r] && !info[r].archive)
+    if (!live) continue
+    ;(attach[live] ||= []).push(id)
+  }
+  for (const entry of people) {
+    const extra = entry.rooms.flatMap((r) => attach[r] || []).filter((a) => !owner[a])
+    for (const a of extra) owner[a] = entry.pid
+    entry.rooms = [...entry.rooms, ...extra]
   }
 
   const items = []
@@ -239,8 +255,11 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
     if (owner[id]) continue
     if (i.kind === 'connection') { connections.push(makeItem(`r:${id}`, 'connection', i.title, [id], rooms, info, me)); continue }
     if (i.kind === 'space') continue
-    items.push(makeItem(`r:${id}`, i.kind === 'dm' ? 'person' : 'group', i.contact?.n || i.title, [id], rooms, info, me,
-      { contact: i.contact, nameSource: i.contact ? 'contacts' : 'app' }))
+    if (i.archive && i.forRooms.some((r) => attach[r]?.includes(id))) continue // shown with its live chat
+    const extra = (attach[id] || []).filter((a) => !owner[a])
+    for (const a of extra) owner[a] = `r:${id}`
+    items.push(makeItem(`r:${id}`, i.kind === 'dm' ? 'person' : 'group', i.contact?.n || i.title, [id, ...extra], rooms, info, me,
+      { contact: i.contact, nameSource: i.contact ? 'contacts' : 'app', history: i.archive }))
   }
   items.sort((a, b) => b.lastTs - a.lastTs)
   // pinned chats stay on top, in the order you pinned them (like WhatsApp)
@@ -299,7 +318,7 @@ function makeItem(key, kind, name, roomIds, rooms, info, me, extra = {}) {
 // People who look like the same person on different apps.
 export function suggestions(model) {
   const { items, info, config } = model
-  const people = items.filter((i) => i.kind === 'person')
+  const people = items.filter((i) => i.kind === 'person' && !i.history)
   const parent = new Map(people.map((p) => [p.key, p.key]))
   const find = (k) => (parent.get(k) === k ? k : (parent.set(k, find(parent.get(k))), parent.get(k)))
   const union = (a, b) => parent.set(find(a), find(b))
@@ -483,7 +502,9 @@ function prune(c) {
 // 3. the person's default channel
 // 4. where they last wrote to you / where you last talked
 export function chooseChannel(item, rooms, me, { override, windowHours = 12, now = Date.now() } = {}) {
-  const ids = item.rooms
+  // imported history is read-only: never send there
+  const ids = item.rooms.filter((id) => !rooms[id]?.archive)
+  if (!ids.length) return { roomId: null, reason: 'history' }
   if (ids.length === 1) return { roomId: ids[0], reason: 'only' }
   let inbound = null
   for (const id of ids) {
@@ -502,7 +523,7 @@ export function chooseChannel(item, rooms, me, { override, windowHours = 12, now
   if (inbound && now - inbound.ts < windowHours * 3600_000) return { roomId: inbound.roomId, reason: 'recent', ts: inbound.ts }
   if (item.defaultRoom && ids.includes(item.defaultRoom)) return { roomId: item.defaultRoom, reason: 'default' }
   if (inbound) return { roomId: inbound.roomId, reason: 'last', ts: inbound.ts }
-  return { roomId: item.lastRoom || ids[0], reason: 'last' }
+  return { roomId: ids.includes(item.lastRoom) ? item.lastRoom : ids[0], reason: 'last' }
 }
 
 // The merged timeline: messages from all of a person's rooms, in time order.

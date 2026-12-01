@@ -43,7 +43,8 @@ export default function Thread({ ctx, item }) {
 
   const override = overrides.get(item.key)
   const choice = chooseChannel(item, rooms, me, { override, windowHours: model.config.replyWindowHours })
-  const target = replyTo?.roomId || choice.roomId
+  // replies go to that message's chat, except imported history (read-only)
+  const target = (replyTo && !rooms[replyTo.roomId]?.archive ? replyTo.roomId : null) || choice.roomId
 
   async function loadOlder() {
     if (loading) return
@@ -148,6 +149,7 @@ export default function Thread({ ctx, item }) {
   const targetNet = model.info[target]?.network
   const nets = []
   for (const id of item.rooms) {
+    if (model.info[id]?.archive) continue // history isn't an app you can send on
     const n = model.info[id]?.network
     if (!nets.some((x) => x.n === n)) nets.push({ n, id: n === targetNet ? target : id })
   }
@@ -235,12 +237,14 @@ export default function Thread({ ctx, item }) {
           }} />
       )}
       {forwarding && <ForwardSheet ctx={ctx} en={forwarding} onClose={() => setForwarding(null)} onDone={(name) => { setForwarding(null); setNotice(`Forwarded to ${name}`) }} />}
-      <Composer
+      {!target ? (
+        <div className="history-note">Old Messenger history from your Facebook download (read-only). To write to {item.name.split(' ')[0]}, open their chat on Messenger or another app.</div>
+      ) : <Composer
         ctx={ctx} item={item} target={target} replyTo={replyTo}
         editing={editing} onEdit={(en) => { setEditing(en); setReplyTo(null) }} onCancelEdit={() => setEditing(null)} lastEditable={lastEditable}
         onClearReply={() => setReplyTo(null)}
         onSent={() => { setReplyTo(null); atBottom.current = true; if (scroller.current) scroller.current.scrollTop = 0 }}
-      />
+      />}
     </div>
   )
 }
@@ -297,6 +301,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
   const c = ev.content || {}
   const notice = c.msgtype === 'm.notice' && !mine
   const bar = reactionsFor(room?.features, quick)
+  const ro = !!room?.archive // imported history: copy and forward only
   const deleted = ev.redacted || ev.unsigned?.redacted_because
   const replyId = c['m.relates_to']?.['m.in_reply_to']?.event_id
   const quoted = replyId ? room?.byId[replyId] : null
@@ -332,18 +337,18 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
       )}
       {open && !ev.local && (
         <div className={`actions ${below ? 'below' : 'above'}`} onClick={(e) => e.stopPropagation()} role="toolbar" aria-label="Message actions">
-          {!deleted && (
+          {!deleted && !ro && (
             <div className="act-row">
               {bar.map((k) => <button key={k} onClick={() => onReact(k)}>{k}</button>)}
               <button className="more" onClick={onMore} aria-label="More emojis">＋</button>
             </div>
           )}
           <div className="act-row tools">
-            <button onClick={onReply} aria-label="Reply" title="Reply"><Icon name="reply" size={22} /><span>Reply</span></button>
-            {onEdit && <button onClick={onEdit} aria-label="Edit" title="Edit"><Icon name="edit" size={22} /><span>Edit</span></button>}
+            {!ro && <button onClick={onReply} aria-label="Reply" title="Reply"><Icon name="reply" size={22} /><span>Reply</span></button>}
+            {onEdit && !ro && <button onClick={onEdit} aria-label="Edit" title="Edit"><Icon name="edit" size={22} /><span>Edit</span></button>}
             {!deleted && <button onClick={onForward} aria-label="Forward" title="Forward"><Icon name="forward" size={22} /><span>Forward</span></button>}
             {c.body && !deleted && <button onClick={onCopy} aria-label="Copy" title="Copy"><Icon name="copy" size={22} /><span>Copy</span></button>}
-            {onDelete && !deleted && <button className="danger" onClick={onDelete} aria-label="Delete for everyone" title="Delete for everyone"><Icon name="trash" size={22} /><span>Delete</span></button>}
+            {onDelete && !deleted && !ro && <button className="danger" onClick={onDelete} aria-label="Delete for everyone" title="Delete for everyone"><Icon name="trash" size={22} /><span>Delete</span></button>}
           </div>
         </div>
       )}

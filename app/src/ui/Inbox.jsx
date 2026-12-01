@@ -16,15 +16,18 @@ export default function Inbox({ ctx, selected }) {
   // SMS chats are under the iM filter, so the filter row stays on one line
   const listCount = Object.keys(model.config.lists || {}).length
   const archivedCount = useMemo(() => model.items.filter((i) => i.archived).length, [model])
+  const historyCount = useMemo(() => model.items.filter((i) => i.history).length, [model])
   const archivedUnread = useMemo(() => model.items.filter((i) => i.archived && (i.unread || i.mutedUnread || i.markedUnread)).length, [model])
   const nets = useMemo(() => [...new Set(model.items.flatMap((i) => i.networks.map((n) => (n === 'sms' ? 'imessage' : n))))], [model])
   const items = useMemo(() => {
     const nq = normName(q)
     return model.items.filter((i) => {
       if (filter === 'archived') { if (!i.archived) return false } else if (i.archived && !nq) return false
+      // old Messenger chats from the Facebook download, with nobody you talk to now: under "History"
+      if (filter === 'history') { if (!i.history) return false } else if (i.history && !nq) return false
       if (filter === 'unread' && !i.unread && !i.mutedUnread && !i.markedUnread) return false
       if (filter === 'groups' && i.kind !== 'group') return false
-      if (!['all', 'unread', 'groups', 'archived'].includes(filter) && !i.networks.includes(filter) && !(filter === 'imessage' && i.networks.includes('sms'))) return false
+      if (!['all', 'unread', 'groups', 'archived', 'history'].includes(filter) && !i.networks.includes(filter) && !(filter === 'imessage' && i.networks.includes('sms'))) return false
       return !nq || normName(i.name).includes(nq)
     })
   }, [model, q, filter])
@@ -72,6 +75,11 @@ export default function Inbox({ ctx, selected }) {
           ))}
           <button className="chip" onClick={() => go('lists')}>Lists{listCount ? <span className="chip-n">{listCount}</span> : null}</button>
           <button className="chip" onClick={() => go('people')}>People</button>
+          {historyCount > 0 && (
+            <button className={`chip ${filter === 'history' ? 'on' : ''}`} onClick={() => setFilter(filter === 'history' ? 'all' : 'history')} aria-pressed={filter === 'history'}>
+              History<span className="chip-n">{historyCount}</span>
+            </button>
+          )}
           {archivedCount > 0 && (
             <button className={`chip ${filter === 'archived' ? 'on' : ''}`} onClick={() => setFilter(filter === 'archived' ? 'all' : 'archived')} aria-pressed={filter === 'archived'}>
               Archived{archivedUnread > 0 ? <span className="chip-n unread">{archivedUnread}</span> : <span className="chip-n">{archivedCount}</span>}

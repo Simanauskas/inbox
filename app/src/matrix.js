@@ -213,7 +213,7 @@ export class Client {
       rooms.push({
         id: room.id, name: room.name, avatarUrl: room.avatarUrl, bridge: room.bridge, members: room.members,
         heroes: room.heroes, joinedCount: room.joinedCount, notificationCount: room.notificationCount, unreadCount: room.unreadCount || 0,
-        receipts: room.receipts, fullyRead: room.fullyRead, markedUnread: !!room.markedUnread, suggest: room.suggest || null, plan: room.plan || null, transcripts: room.transcripts || null, reels: room.reels || null, createTs: room.createTs, roomType: room.roomType || null, topic: room.topic || null, power: room.power || null, features: room.features ?? null, disappearing: room.disappearing || null,
+        receipts: room.receipts, fullyRead: room.fullyRead, markedUnread: !!room.markedUnread, suggest: room.suggest || null, plan: room.plan || null, transcripts: room.transcripts || null, reels: room.reels || null, createTs: room.createTs, roomType: room.roomType || null, topic: room.topic || null, power: room.power || null, features: room.features ?? null, disappearing: room.disappearing || null, archive: room.archive || null,
         timeline: events.slice(-CACHE_EVENTS_PER_ROOM),
         // a trimmed timeline can't continue from the old pagination token;
         // without one, the next "load older" starts from the newest and skips what it has
@@ -291,6 +291,7 @@ export class Client {
       case 'm.room.avatar': room.avatarUrl = c.url || null; break
       case 'm.room.topic': room.topic = c.topic || null; break
       case 'com.beeper.room_features': room.features = c; break
+      case 'fit.simas.inbox.archive': room.archive = c; break // imported history (read-only)
       case 'com.beeper.disappearing_timer': room.disappearing = c.timer ? c : null; break
       case 'm.room.power_levels': room.power = { users: c.users || {}, users_default: c.users_default, invite: c.invite, kick: c.kick, events: c.events || {}, state_default: c.state_default }; break
       case 'm.room.create': room.createTs = ev.origin_server_ts || 0; room.roomType = c.type || null; break

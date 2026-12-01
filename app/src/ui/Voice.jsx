@@ -223,19 +223,19 @@ export default function Voice({ client, onClose }) {
   const orbLabel = phase === 'listening' ? 'Done talking' : phase === 'speaking' ? 'Stop and talk' : 'Talk again'
 
   return (
-    <div className="voice" role="dialog" aria-label="Assistant" onPointerDown={phase === 'idle' ? holdOpen : undefined}>
-      <header className="voice-top">
+    <div className="vm" role="dialog" aria-label="Assistant" onPointerDown={phase === 'idle' ? holdOpen : undefined}>
+      <header className="vm-top">
         <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
-        <span className="voice-name">Asistentas</span>
-        <button className="icon-btn" onClick={() => { stopAll(); setPhase('idle'); setTyping((v) => !v) }} aria-label="Type instead"><span className="voice-aa">Aa</span></button>
+        <span className="vm-name">Asistentas</span>
+        <button className="icon-btn" onClick={() => { stopAll(); setPhase('idle'); setTyping((v) => !v) }} aria-label="Type instead"><span className="vm-aa">Aa</span></button>
       </header>
 
-      <div className="voice-body">
-        {turn?.heard ? <p className="voice-heard">“{turn.heard}”</p> : null}
-        {turn?.say && phase !== 'thinking' ? <p className="voice-say">{turn.say}</p> : null}
-        {err && <p className="voice-err">{err}</p>}
+      <div className="vm-body">
+        {turn?.heard ? <p className="vm-heard">“{turn.heard}”</p> : null}
+        {turn?.say && phase !== 'thinking' ? <p className="vm-say">{turn.say}</p> : null}
+        {err && <p className="vm-err">{err}</p>}
         {!turn && phase === 'listening' && (
-          <div className="voice-examples muted">
+          <div className="vm-examples muted">
             <p>Try:</p>
             <p>„Parašyk Ilonai, kad vėluoju 5 minutes“</p>
             <p>„Paprašyk Inos pinigų už tenisą, sumokėjau 27“</p>
@@ -248,45 +248,45 @@ export default function Voice({ client, onClose }) {
           const done = turn.sent?.some((s) => (event ? s.title === c.title : s.room === c.room))
           const net = NET_KEY[c.network] || 'matrix'
           return (
-            <div key={i} className={`voice-card ${done ? 'sent' : ''} ${turn.cancelled ? 'cancelled' : ''}`}>
-              <div className="voice-card-head">
+            <div key={i} className={`vm-card ${done ? 'sent' : ''} ${turn.cancelled ? 'cancelled' : ''}`}>
+              <div className="vm-card-head">
                 {event
-                  ? <span className="voice-initial voice-cal" aria-hidden="true">📅</span>
-                  : <span className="voice-initial" style={{ background: networkInfo(net).color }}>{(c.who || '?').trim()[0]}</span>}
+                  ? <span className="vm-initial vm-cal" aria-hidden="true">📅</span>
+                  : <span className="vm-initial" style={{ background: networkInfo(net).color }}>{(c.who || '?').trim()[0]}</span>}
                 <span className="grow bold">{c.who}</span>
                 {!event && <NetBadge net={net} label />}
               </div>
-              <p className="voice-card-text">{c.text}</p>
+              <p className="vm-card-text">{c.text}</p>
               {turn.confirm ? (
-                <div className="voice-card-actions">
-                  <button className="voice-btn" onClick={() => decide(false)}>Cancel</button>
-                  <button className="voice-btn primary" onClick={() => decide(true)}>
+                <div className="vm-card-actions">
+                  <button className="vm-btn" onClick={() => decide(false)}>Cancel</button>
+                  <button className="vm-btn primary" onClick={() => decide(true)}>
                     {event ? <><Icon name="check" size={18} /> Add</> : <><Icon name="send" size={18} /> Send</>}
                   </button>
                 </div>
               ) : done ? (
-                <div className="voice-card-actions">
-                  <span className="voice-sent"><Icon name="check" size={18} /> {event ? 'Added' : 'Sent'}</span>
-                  {!event && <button className="voice-btn" onClick={() => openChat(c.room)}>Open chat</button>}
+                <div className="vm-card-actions">
+                  <span className="vm-sent"><Icon name="check" size={18} /> {event ? 'Added' : 'Sent'}</span>
+                  {!event && <button className="vm-btn" onClick={() => openChat(c.room)}>Open chat</button>}
                 </div>
-              ) : turn.cancelled ? <div className="voice-card-actions"><span className="muted">{event ? 'Not added' : 'Not sent'}</span></div> : null}
-              {turn.confirm && <p className="voice-hint muted small">or say “taip” / “ne”</p>}
+              ) : turn.cancelled ? <div className="vm-card-actions"><span className="muted">{event ? 'Not added' : 'Not sent'}</span></div> : null}
+              {turn.confirm && <p className="vm-hint muted small">or say “taip” / “ne”</p>}
             </div>
           )
         })}
       </div>
 
       {typing ? (
-        <form className="voice-type" onSubmit={sendTyped}>
+        <form className="vm-type" onSubmit={sendTyped}>
           <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type to the assistant" enterKeyHint="send" />
           <button className="icon-btn" type="submit" aria-label="Send"><Icon name="send" /></button>
         </form>
       ) : (
-        <div className="voice-bottom">
-          <button ref={orb} className={`voice-orb ${phase}`} onClick={orbAction || undefined} disabled={!orbAction} aria-label={orbLabel}>
-            <span className="voice-orb-core">{phase === 'idle' || phase === 'error' ? <Icon name="mic" size={30} /> : null}</span>
+        <div className="vm-bottom">
+          <button ref={orb} className={`vm-orb ${phase}`} onClick={orbAction || undefined} disabled={!orbAction} aria-label={orbLabel}>
+            <span className="vm-orb-core">{phase === 'idle' || phase === 'error' ? <Icon name="mic" size={30} /> : null}</span>
           </button>
-          <p className="voice-status muted">{status || (phase === 'idle' || phase === 'error' ? 'Tap to talk' : phase === 'speaking' ? 'Tap to interrupt' : '')}</p>
+          <p className="vm-status muted">{status || (phase === 'idle' || phase === 'error' ? 'Tap to talk' : phase === 'speaking' ? 'Tap to interrupt' : '')}</p>
         </div>
       )}
     </div>

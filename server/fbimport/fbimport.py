@@ -75,6 +75,10 @@ def call(method, path, body=None, as_user=ME, params=None, raw=None, ctype="appl
             if e.code == 429 or e.code >= 500:
                 time.sleep(2 * (i + 1))
                 continue
+            try:
+                e.msg = f"{e.msg} on {method} {path.split('?')[0][:60]}: {e.read()[:200].decode(errors='replace')}"
+            except Exception:  # noqa: BLE001
+                pass
             raise
         except (urllib.error.URLError, TimeoutError):
             time.sleep(3 * (i + 1))
@@ -208,6 +212,24 @@ def contents(m, with_media):
 
 # --- one chat -----------------------------------------------------------------------------
 
+_joined = {}  # room -> users known to be in it
+
+
+def ensure_member(room, uid, ts):
+    """People who left a group still sent messages in it: add them before their first message."""
+    if uid == ME:
+        return
+    got = _joined.setdefault(room, set())
+    if uid in got:
+        return
+    for path, who in ((f"/_matrix/client/v3/rooms/{q(room)}/invite", ME), (f"/_matrix/client/v3/rooms/{q(room)}/join", uid)):
+        try:
+            call("POST", path, {"user_id": uid} if who == ME else {}, as_user=who, params={"ts": ts})
+        except urllib.error.HTTPError as e:
+            if e.code != 403:
+                raise
+    got.add(uid)
+
 def load_thread(folder):
     msgs, parts, title = [], [], ""
     for fn in sorted(os.listdir(folder)):
@@ -258,7 +280,7 @@ def import_thread(t, with_media):
     name = others[0] if dm else (title or ", ".join(others[:4]))
     room = p.get("room")
     if not room:
-        users = [user_for(n) for n in others]
+        users = list(dict.fromkeys(user_for(n) for n in others))  # "Facebook user" can appear many times
         first_ts = msgs[0]["timestamp_ms"]
         room = call("POST", "/_matrix/client/v3/createRoom", {
             "name": name, "preset": "private_chat", "is_direct": dm,
@@ -271,10 +293,26 @@ def import_thread(t, with_media):
             ],
             "creation_content": {"m.federate": False},
         }, params={"ts": str(first_ts)})["room_id"]
+        progress_set(key, {"room": room, "sent": 0, "members": False})
+    if not p.get("members", True) or "members" not in (_progress.get(key) or {}) or not _progress[key].get("members"):
+        # 1:1: the other person. Groups: nobody up front; people are added when they first write
+        # (every message is checked against each member's notification rules, so 170 silent
+        # members made big groups very slow). The full list stays in the archive state.
+        users = list(dict.fromkeys(user_for(n) for n in others)) if dm else []
+        first_ts = msgs[0]["timestamp_ms"]
         for u in users:
-            call("POST", f"/_matrix/client/v3/rooms/{q(room)}/invite", {"user_id": u}, params={"ts": str(first_ts)})
-            call("POST", f"/_matrix/client/v3/rooms/{q(room)}/join", {}, as_user=u, params={"ts": str(first_ts)})
-        p = {"room": room, "sent": 0}
+            try:
+                call("POST", f"/_matrix/client/v3/rooms/{q(room)}/invite", {"user_id": u}, params={"ts": str(first_ts)})
+            except urllib.error.HTTPError as e:
+                if e.code != 403:  # already invited / in the room
+                    raise
+            try:
+                call("POST", f"/_matrix/client/v3/rooms/{q(room)}/join", {}, as_user=u, params={"ts": str(first_ts)})
+            except urllib.error.HTTPError as e:
+                if e.code != 403:
+                    raise
+        _joined.setdefault(room, set()).update(users)
+        p = {"room": room, "sent": 0, "members": True}
         progress_set(key, p)
     sent = p.get("sent", 0)
     n = 0
@@ -283,6 +321,7 @@ def import_thread(t, with_media):
             continue
         sender = user_for(fix(m.get("sender_name") or "")) if m.get("sender_name") else ME
         ts = str(m["timestamp_ms"])
+        ensure_member(room, sender, ts)
         last_ev = None
         for j, c in enumerate(contents(m, with_media)):
             r = call("PUT", f"/_matrix/client/v3/rooms/{q(room)}/send/m.room.message/fbh-{hashlib.sha1(key.encode()).hexdigest()[:10]}-{i}-{j}",
@@ -292,6 +331,7 @@ def import_thread(t, with_media):
         for rx in m.get("reactions") or []:
             if last_ev and rx.get("reaction") and rx.get("actor"):
                 try:
+                    ensure_member(room, user_for(fix(rx["actor"])), ts)
                     call("PUT", f"/_matrix/client/v3/rooms/{q(room)}/send/m.reaction/fbh-r-{last_ev[1:12]}-{hashlib.sha1(rx['actor'].encode()).hexdigest()[:6]}",
                          {"m.relates_to": {"rel_type": "m.annotation", "event_id": last_ev, "key": fix(rx["reaction"])}, **MARK},
                          as_user=user_for(fix(rx["actor"])), params={"ts": ts})

@@ -216,3 +216,21 @@ create_limit 200` + `extev_polls: true`, Messenger `max_initial_messages 10000`,
 - Dead invites (rooms deleted in a rebuild) count in the phone badge: decline them.
 - Recordings/screens: he sends iPhone screen recordings; cut them into frame sheets with
   `linuxserver/ffmpeg` (`fps=2,scale=300:-1,tile=8x3`).
+
+## Facebook history import (started 1 Dec 2026)
+- Export (JSON) text in `/root/server/imports/facebook/messages/` (only .json uploaded; ~1,900 chats,
+  777k messages since 2008); media for current contacts goes to `imports/facebook/media/` via
+  `imports/facebook/upload-media.sh` (run on his Mac; list = media-list.txt, 10,227 files).
+- Matching (scratchpad step) → `data/fbimport/plan.json`: export chat → live Messenger room(s) by
+  the other person's name / group title; `cutoff` = first message sky already has.
+- `server/fbimport/fbimport.py` (run as container `fbimport`, resumable via
+  `data/fbimport/progress.json`): one read-only history room per export chat (m.bridge protocol
+  facebook with state key fit.simas.inbox/facebook-history + state `fit.simas.inbox.archive`
+  {thread, participants, for_rooms}), history users `@fbh_<hash>` via the doublepuppet appservice,
+  original `ts`, content `inbox_archive: "1"` (push rule `fit.simas.inbox.archive-import` = silent;
+  suggest/transcribe skip). Groups add only people who write (all members up front made each event
+  ~170× slower). Speed ~6 msg/s (Synapse main process is the limit): unmatched chats ≈ 1 day.
+  Run order: `--only unmatched` (text) first; `--only matched` after the media upload.
+- App: history rooms attach to their live chat's person (`attach` in buildModel); standalone
+  history chats only under the Inbox "History" chip; chooseChannel never picks them; history
+  messages offer Copy/Forward only; a person with only history shows a read-only note.

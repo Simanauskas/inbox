@@ -18,6 +18,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		6DE17A741F3BC209E937A4E0 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8AA373F46C9D67CD5618E30C /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		86AB3FCAF487595C3D57987B /* InboxSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64432D1FDEFDF4D7BEF2DB02 /* InboxSharePlugin.swift */; };
+		A55157A0C0FFEE0000000001 /* AssistantIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55157A0C0FFEE0000000002 /* AssistantIntent.swift */; };
 		8AB6F7EC725AA082B7DB0572 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 711E59C16BCE6AFC50E1B8AC /* Foundation.framework */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A609A00030E2057D55E7BD7C /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867585D9862F96AD326C78D7 /* ShareViewController.swift */; };
@@ -59,6 +60,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		5F4EBE8BE65D2B5796FF6DD4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		64432D1FDEFDF4D7BEF2DB02 /* InboxSharePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InboxSharePlugin.swift; sourceTree = "<group>"; };
+		A55157A0C0FFEE0000000002 /* AssistantIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssistantIntent.swift; sourceTree = "<group>"; };
 		711E59C16BCE6AFC50E1B8AC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		867585D9862F96AD326C78D7 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		8AA373F46C9D67CD5618E30C /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -122,6 +124,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				E1E98B759EC0D54A1195857F /* MainViewController.swift */,
 				64432D1FDEFDF4D7BEF2DB02 /* InboxSharePlugin.swift */,
+				A55157A0C0FFEE0000000002 /* AssistantIntent.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -273,6 +276,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				2BEE806C29247C0DB5ABC39A /* MainViewController.swift in Sources */,
 				86AB3FCAF487595C3D57987B /* InboxSharePlugin.swift in Sources */,
+				A55157A0C0FFEE0000000001 /* AssistantIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

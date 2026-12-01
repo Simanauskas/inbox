@@ -165,3 +165,16 @@ under the player; previews show "🎤 <text>".
   (PhotoKit, thumbs cached in tmp/InboxThumbs), `exportAssets` (originals incl. edits),
   `manageLimitedPhotos`, `openSettings`. Older builds without them get a "Choose photos" tile.
   Mac/web keeps + (file picker) and ··· (poll, location).
+
+## Voice mode — Asistentas (Dec 2026)
+
+- Opens from the **Action Button / Shortcuts / Siri** ("Ask Asistentas", App Intent in
+  `app/ios/App/App/AssistantIntent.swift`; the plugin's `takeAssistantRequest` + `assistant` event hand it
+  to the web app) or the **mic in the Inbox header** (Mac too). `app/src/ui/Voice.jsx`, `app/src/assistant.js`.
+- Listens at once and ends the turn itself (`vadStep`: noise floor, then ~1.1 s of quiet; tested in
+  `assistant.test.js`); earcon + haptic on start/stop; tap the orb to finish early or to interrupt the reply;
+  "Aa" types instead. Messages/Revolut requests come as a card: Send / Cancel or spoken "taip"/"ne"; after
+  sending, "Open chat". Closes itself ~8 s after the last reply.
+- Server: the separate assistant service on sky (`/root/assistant`, https://assistant.simas.fit; not part of this
+  repo): OpenAI speech-to-text, Claude decides, OpenAI voice for the spoken reply (`/speech/<id>.mp3`). The
+  app signs in with its Matrix token (server checks whoami = @s).

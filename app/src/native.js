@@ -237,6 +237,19 @@ export async function takePendingShare() {
   return { conversation: share.conversation || null, files, text: texts.join('\n') }
 }
 
+// "Ask Asistentas" (Action Button / Shortcuts / Siri): the App Intent leaves a request in the
+// App Group and also fires an event while Inbox runs. Old app builds don't have it: no-ops.
+export async function takeAssistantRequest() {
+  if (!InboxShare) return false
+  try { return !!(await InboxShare.takeAssistantRequest()).pending } catch { return false }
+}
+export function onAssistantRequest(fn) {
+  if (!InboxShare) return () => {}
+  let h = null
+  InboxShare.addListener('assistant', () => fn()).then((x) => { h = x }).catch(() => {})
+  return () => h?.remove()
+}
+
 // Tell iOS you messaged this chat, so it's suggested (with its photo) at the top of the
 // share sheet. image: a small avatar Blob, optional.
 const donated = new Map()

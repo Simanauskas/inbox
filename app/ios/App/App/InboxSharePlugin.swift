@@ -21,7 +21,23 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "exportAssets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "manageLimitedPhotos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeAssistantRequest", returnType: CAPPluginReturnPromise),
     ]
+
+    // "Ask Asistentas" (AssistantIntent.swift): tell the web app while it runs; when Inbox was
+    // closed, the web app asks with takeAssistantRequest once it has loaded.
+    override public func load() {
+        NotificationCenter.default.addObserver(forName: assistantRequested, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("assistant", data: [:])
+        }
+    }
+
+    @objc func takeAssistantRequest(_ call: CAPPluginCall) {
+        let defaults = UserDefaults(suiteName: inboxAppGroup)
+        let at = defaults?.double(forKey: assistantRequestKey) ?? 0
+        defaults?.removeObject(forKey: assistantRequestKey)
+        call.resolve(["pending": at > 0 && Date().timeIntervalSince1970 - at < 60])
+    }
 
     private var sharesDir: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: inboxAppGroup)?.appendingPathComponent("Shares", isDirectory: true)

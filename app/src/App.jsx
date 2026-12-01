@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback } from 'react'
 import { Client, PEOPLE_TYPE } from './matrix.js'
-import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare } from './native.js'
+import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare, takeAssistantRequest, onAssistantRequest } from './native.js'
 import { setSharedDraft } from './shareDraft.js'
 import ShareSheet from './ui/ShareSheet.jsx'
 import { buildModel, suggestions, previewText, autoMerges, applyAutoMerges } from './people.js'
@@ -19,6 +19,7 @@ import { idbGet, idbDel, idbSet } from './idb.js'
 import { indexContacts } from './contacts.js'
 import { CRM_TYPE, DIRECTORY_TYPE, directoryFrom, sameDirectory } from './crm.js'
 import PeoplePage from './ui/People.jsx'
+import Voice from './ui/Voice.jsx'
 import { Icon, Toaster } from './ui/common.jsx'
 import { back, go } from './router.js'
 
@@ -297,6 +298,20 @@ function Main({ session, onLogout }) {
     return () => off()
   }, [client.synced])
 
+  // Voice mode (Asistentas): from the Action Button (App Intent) or the mic in the Inbox header
+  const [voice, setVoice] = useState(false)
+  useEffect(() => {
+    const open = () => setVoice((v) => (v ? v : Date.now()))
+    const check = () => takeAssistantRequest().then((yes) => { if (yes) setVoice(Date.now()) })
+    check()
+    const offNative = onAssistantRequest(() => { takeAssistantRequest(); setVoice(Date.now()) })
+    let offResume = () => {}
+    onResume((active) => { if (active) check() }).then((fn) => { offResume = fn })
+    window.addEventListener('inbox-voice', open)
+    return () => { offNative(); offResume(); window.removeEventListener('inbox-voice', open) }
+  }, [])
+  const voiceLayer = voice ? <Voice key={voice} client={client} onClose={() => setVoice(false)} /> : null
+
   const ctx = { client, model, sugg, crm, findItem, wide, route, version, onLogout }
   const pageFor = (r, c = ctx) => {
     const it = r.arg ? findItem(r.arg) : null
@@ -323,7 +338,7 @@ function Main({ session, onLogout }) {
   if (wide) {
     return (
       <div className="app split">
-        {updateBar}{shareSheet}<Toaster />
+        {updateBar}{shareSheet}{voiceLayer}<Toaster />
         <aside className="list-pane"><Inbox ctx={ctx} selected={item?.key} /></aside>
         <main className="detail-pane">{page || <div className="empty-pane"><p>Pick a conversation</p></div>}</main>
       </div>
@@ -333,7 +348,7 @@ function Main({ session, onLogout }) {
   // back shows the inbox following your finger (not a black screen) and keeps its scroll.
   return (
     <div className="app">
-      {updateBar}{shareSheet}<Toaster />
+      {updateBar}{shareSheet}{voiceLayer}<Toaster />
       <div className="base-layer" inert={page ? '' : undefined} aria-hidden={!!page}><Inbox ctx={ctx} /></div>
       {/* keyed by route, so going back keeps the page underneath as it was (scroll and all) */}
       {prevPage && <div key={route.prev.hash} className="page-layer under" inert="" aria-hidden="true">{prevPage}</div>}

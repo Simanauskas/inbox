@@ -48,6 +48,16 @@ FILTER = {
     },
 }
 
+# How Lithuanians write English words with a Lithuanian ending ("voice'as"): the recognizer
+# hears them as Lithuanian-looking words ("voisas"); put them back the way he'd type them.
+ENGLISH_IN_LT = (
+    " In Lithuanian text, an English word used with a Lithuanian ending is written with the English word in its "
+    "English spelling, an apostrophe, then the Lithuanian ending, all in Lithuanian quotation marks: „voice'as“, "
+    "„voice'ą“, „meeting'e“, „deadline'ą“, „feedback'o“, „call'ą“, „update'ą“. The recognizer often writes these "
+    "as Lithuanian-looking words (voisas, mitinge, dedlainą, fidbeko, kolą); restore them like that. Words "
+    "Lithuanian has fully adopted stay ordinary Lithuanian without quotes (kompiuteris, feisbukas, OK)."
+)
+
 CLEANUP = (
     "You clean up automatic transcripts of voice messages, mostly Lithuanian, sometimes English. The "
     "speech recognizer mishears some words. Fix only words that are clearly misheard, using context and "
@@ -55,7 +65,7 @@ CLEANUP = (
     "obviously wrong word endings; add punctuation where it helps. Use correct Lithuanian spelling with "
     "diacritics. Do NOT add, remove or reorder content, do not summarize, do not translate. If unsure, keep "
     "the original word. Output only the corrected text."
-)
+) + ENGLISH_IN_LT
 
 
 def log(*a):
@@ -107,7 +117,7 @@ DICTATION = (
     "words (ee, nu, žinai, tipo, um, like), repeated words and false starts; where he corrects himself, keep only "
     "the correction. Keep his meaning, his casual tone and wording, slang and names. Do not add anything (no "
     "greetings, sign-offs or explanations), do not summarize, do not translate. Output only the message text."
-)
+) + ENGLISH_IN_LT
 
 
 def cleanup(text, system=CLEANUP, lo=0.5, hi=1.6):

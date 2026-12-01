@@ -31,7 +31,11 @@ Runs as @s through the double-puppet as_token, syncs DM rooms only. State in `da
 - `alert()` → Sygnal `fit.simas.inbox.alert` to all his pushers, at most daily: when the token fails,
   and from 14 days before the year is up.
 - App: Settings → Reply suggestions shows the status and, when needed, the two renew commands
-  (copyable); a top bar appears when it fails. Setup-token tokens can't renew themselves.
+  (copyable); a **red number on the Settings gear** when it fails or runs out within 14 days (no bar).
+  Setup-token tokens can't renew themselves.
+- Only errors matching `AUTH_ERR` mark the sign-in broken; usage limits ("hit your 5-hour limit"),
+  overloads and garbled output are logged as hiccups. A daily check that hits one retries in an hour
+  (30 Nov: the bar stuck for a day after a usage limit).
 - Renew (he runs on his Mac):
   `ssh -t inbox /root/.local/bin/claude setup-token`, then
   `ssh -t inbox 'read -rsp "Paste token: " T; …sed -i "/^SUGGEST_CLAUDE_TOKEN=/d"… >> /root/server/.env; docker compose up -d suggest'`.
@@ -64,3 +68,25 @@ faster-whisper on 6 real voice notes (Lithuanian): **large-v3-turbo int8** ≈ r
 better, ~2× slower. **Turbo + Claude clean-up** (text only, "fix clearly misheard words, don't add or
 reorder") reads almost like the real message → the plan if he wants it built. Test image: python:3.12-slim +
 faster-whisper 1.1.1 + requests + av 13.1.0 (av 16 breaks faster-whisper); models in data/whisper.
+
+## Dictation and his words (`server/transcribe/transcribe.py`, 1 Dec)
+
+- Requests in **global** account data `fit.simas.inbox.dictate` {requests: [{id, mxc, ms, room}],
+  r: {id: {pending, progress, eta} | {text, lang} | {error}}}; handled before voice notes. Saves re-read
+  the latest copy and change only their own entry (two quick dictations overwrote each other before).
+- Clean-up prompt `DICTATION` (rewrite as the message he'd type; may shorten: ratio 0.3–1.4) vs
+  `CLEANUP` for other people's voice notes (fix misheard words only). Both end with `ENGLISH_IN_LT`:
+  English words with Lithuanian endings → „voice'as“, „meeting'e“, „deadline'ą“ in „…“ quotes;
+  adopted words (kompiuteris, feisbukas, OK) stay plain. Tested on made-up raw text, works.
+- **Vocabulary**: `fit.simas.inbox.vocab` {words, removed, edits: {word: {count, from}}}; learned after 2.
+  `vocabulary()` (10 min cache) adds names from contacts (`fit.simas.inbox.contacts` file) and the
+  people CRM (`fit.simas.inbox.crm`, ranked by `stats.m365`), plus room → person names. Whisper gets
+  `hotwords` (≤ 50: his words, learned, the chat's person, most-talked-to names); Claude gets up to
+  400 names "for spelling only — never put a different name in place of one that was said; keep
+  nicknames as heard" (without that it replaced a friend's nickname with a similar-sounding contact's name).
+  Hints can also shift what Whisper hears for unknown nicknames — he can add them to his list.
+- Progress: a ticker thread moves the line from the start against `MIN_SECONDS` (20 s start-up) +
+  duration × learned `RATE`; real per-window progress wins when further; waits at 88 % until done.
+  Real runs: 25–45 s for short messages, sometimes ~70 s when sky is busy (e.g. during fbimport).
+- Decided with him 1 Dec: keep Claude for the rewrite (local 4B models write poor Lithuanian; no GPU on
+  sky); no voice fine-tuning — the word list + learned corrections instead.

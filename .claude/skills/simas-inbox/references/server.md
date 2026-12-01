@@ -119,6 +119,13 @@ every few weeks; updating fixes most breakages.
 
 ## Gotchas already hit
 
+- **Disk full (29 Nov)**: 100 % on `/` → Postgres restart loop → whole Inbox down. Freed with
+  `docker builder prune -f` (7 GB unused build cache), then fixed backups. Watch `df -h /`; big items:
+  Synapse media ~29 GB, docker images ~18 GB, the Facebook export in `imports/`.
+- **Instagram reels as pictures**: most IG messages arrive via forward backfill, where
+  `disable_xma_backfill: true` skips fetching reels; `reels` resolves them afterwards instead of
+  turning that on (which would also fetch every reel in old history).
+
 - A Synapse login → first sync right after a change can return a **cached**
   pre-change response (Synapse caches /sync ~2 min per token+filter); it
   corrects itself on the next incremental sync.
@@ -177,7 +184,7 @@ own phone notifications meanwhile).
 | `transcribe` vocabulary | in `server/transcribe/transcribe.py` | dictation (`fit.simas.inbox.dictate`, global account data, merge-safe saves) and voice transcripts use his words: `fit.simas.inbox.vocab` {words, removed, edits} (app learns edits from corrections in dictated text, counts after 2) + names from contacts and the people CRM (ranked by messages in the last year). Whisper `hotwords` gets ~50; Claude gets all with "spelling only, never swap in a different name" |
 | `suggest` + `ollama` | reply suggestions, learned notes, plans | profile `suggest`; mounts the host's Claude Code versions at `/opt/claude`; see ai.md |
 | `contacts` | iCloud CardDAV ↔ phone book | `server/contacts.py --loop` |
-| cron | `backup.sh` 04:17, `push-watchdog.sh` every 5 min | setup.sh installs the watchdog |
+| cron | `backup.sh` 04:17, `push-watchdog.sh` every 5 min | setup.sh installs the watchdog. Backups keep 7, exclude `data/synapse/media_store`, `data/ollama`, `data/whisper` (~190 MB each; with the models they were 8 GB and filled the disk on 29 Nov) |
 
 Synapse settings setup.sh keeps: `experimental_features` msc2654 (unread counts incl. muted) +
 msc3664 (reaction-to-my-message rule), `push.group_unread_count_by_room: false`, `max_upload_size` 1G,

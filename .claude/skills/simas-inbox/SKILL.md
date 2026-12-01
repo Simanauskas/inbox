@@ -1,6 +1,6 @@
 ---
 name: "simas-inbox"
-description: "Simas's own unified messaging app 'Inbox' (repo Simanauskas/inbox, inbox.simas.fit, TestFlight iPhone app, Matrix server matrix.simas.fit on his VPS 'sky'): one thread per person across WhatsApp, Telegram, Messenger, Instagram, iMessage and SMS via Synapse, mautrix bridges, BlueBubbles and Sygnal push, with Claude-written reply suggestions. Use whenever he mentions Inbox, sky, merging chats, which app replies go out on, bridge logins, missing chats or history, BlueBubbles, notifications or the badge, the TestFlight app, reply suggestions, polls, editing/deleting messages, groups, Lists, setup.sh / docker compose, the MacBook Air, the inbox tunnels, or messages not arriving, a person shown twice, unread counts, muting, archiving — even without saying 'Inbox'. Not for iCloud mail sorting (icloud-mail-rules), the training dashboard (simas-fit-update) or RAI Academy."
+description: "Simas's own unified messaging app 'Inbox' (repo Simanauskas/inbox, inbox.simas.fit, TestFlight iPhone app, Matrix server matrix.simas.fit on his VPS 'sky'): one thread per person across WhatsApp, Telegram, Messenger, Instagram, iMessage and SMS via Synapse, mautrix bridges, BlueBubbles and Sygnal push, with Claude-written reply suggestions, voice-note transcripts, dictation (voice → typed text) and the Asistentas voice assistant. Use whenever he mentions Inbox, sky, dictation or his word list, Asistentas / voice mode / the Action Button, Instagram reels, the Facebook history import, the red number on Settings, haptics, merging chats, which app replies go out on, bridge logins, missing chats or history, BlueBubbles, notifications or the badge, the TestFlight app, reply suggestions, polls, editing/deleting messages, groups, Lists, setup.sh / docker compose, the MacBook Air, the inbox tunnels, or messages not arriving, a person shown twice, unread counts, muting, archiving — even without saying 'Inbox'. Not for iCloud mail sorting (icloud-mail-rules), the training dashboard (simas-fit-update) or RAI Academy."
 ---
 
 # Inbox — one thread per person across all his messaging apps
@@ -42,7 +42,9 @@ feature.** When a bridge offers something (`com.beeper.room_features`), build it
 web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ WhatsApp / Telegram / Messenger / Instagram
                                │     ◀─▶ mautrix-imessage ─▶ BlueBubbles on the Air ─▶ iMessage + SMS
                                ├─▶ Sygnal ─▶ web push (Mac, browsers) + APNs (iPhone app)
-                               └── services as @s: suggest (+ollama), transcribe (Whisper), readsync, contacts
+                               └── services as @s: suggest (+ollama), transcribe (Whisper: voice notes + dictation),
+                                   readsync, contacts, people, reels, health, fbimport (one-off import)
+Asistentas (voice assistant) = separate service /root/assistant → https://assistant.simas.fit (not in this repo)
 ```
 
 - **No backend of its own for chat**: the app is a thin Matrix client (`app/src/matrix.js`); rooms are
@@ -85,6 +87,13 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
 - **Inbox**: two filter rows (All · Unread · Groups · Lists · Archived / app badges), swipe or
   right-click → Pin · Mute · Read/Unread · Archive, message requests (Accept / Delete), Lists with
   invites ("Ačiū, jau susitariau - kitą kartą! 🎾").
+- **Since 29 Nov** (details in features.md › "29 Nov – 1 Dec"): photos/videos show in the chat the moment
+  they're sent (local file, ◌ + spinner while uploading); groups show the sender's photo + name in their
+  colour; the time is last on the status line (after app dot and ticks); tap a reaction → who reacted;
+  Copy shows a "Copied" toast; iPhone haptics on every button; the mic needs a 350 ms hold; composer
+  buttons 44 pt; Instagram reels/stories play (server `reels`); a red number on the Settings gear counts
+  what needs him (Claude sign-in, logged-out bridges); **dictation**: record → "Aa Text" → sky writes it
+  as typed text + "(tekstas padiktuotas, gali būti klaidų)"; media kept in memory capped at 300 MB.
 - **Phone layout**: the inbox stays drawn in `.base-layer`; pages slide over it in `.page-layer`
   (edge swipe-back shows the inbox). Keyboard: Capacitor resize none + CSS `--kb`; send keeps focus;
   chat sticks to the newest message on resize; tap outside a field closes the keyboard.
@@ -106,11 +115,37 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
   gemma3:4b. Three different replies (respond / question / offer), **correct Lithuanian with
   diacritics** or English, his tone from `data/suggest/style.md` (server only) + a note per person.
 - Learned notes (`fit.simas.inbox.profiles`): who each person is to him + category, from his chats.
-- Token watch: daily check, alert + Settings card + top bar when it fails or nears its year.
+- Token watch: daily check, alert + Settings card + **red number on the Settings gear** (no bar) when it
+  fails or nears its year. Only real auth errors count; a usage limit ("hit your 5-hour limit") or a
+  garbled answer is a hiccup, and a failed daily check retries after an hour.
 - Plans agreed in chats (Claude) → "Add to calendar" (Apple Calendar "Simanauskas | Personal").
 - **Voice messages → text**: service `transcribe` — Whisper large-v3-turbo on sky (audio never leaves
-  sky) + Claude fixes misheard words; progress % and seconds left shown in the chat.
+  sky) + Claude fixes misheard words; progress % and seconds left shown in the chat (a clock moves it:
+  Whisper only reports per 30 s window).
+- **Dictation** (1 Dec, he likes it): same service writes his recording as the message he'd have typed
+  (spelling, diacritics, punctuation, no fillers/false starts, same language and tone). English words
+  with Lithuanian endings are written „voice'as“, „meeting'e“ (his convention). **His words**
+  (Settings › Dictation words, `fit.simas.inbox.vocab`): his own list (Kraulis = his dog) + names from
+  contacts/people + corrections learned from his edits (seen twice). Decided 1 Dec: keep Claude for the
+  rewrite (local models write poor Lithuanian and sky has no GPU); no fine-tuning. Details in ai.md.
 - Local ollama models unload quickly (only fallbacks now), leaving ~7 GB free for Whisper.
+
+## Voice assistant — Asistentas (from 29 Nov; voice mode in Inbox 1 Dec)
+
+- Separate service and repo on sky: **`/root/assistant`** (git, not on GitHub), container
+  `assistant-assistant-1` on network `inbox_default`, public **https://assistant.simas.fit** (Inbox
+  tunnel; `cf-tunnel` script manages hostnames). README + docstring at the top of `assistant.py`.
+- Speech-to-text and the spoken reply by OpenAI (Azure Lithuanian voices optional, `TTS=azure`);
+  decisions by OpenAI gpt-5.4-mini (~1.5 s) with Claude as backup. Actions: message through Inbox and
+  Revolut money request (both confirmed first: card Send/Cancel or "taip"/"ne"), Tuya lights, remember
+  (`data/memory.md`), training plan from Simanauskas/dashboard, Google Calendar read + add after
+  confirming (`google-login`). Every request logged in `data/log.jsonl`. Nothing sends money.
+- In Inbox: Action Button / Shortcuts / Siri ("Ask Asistentas" App Intent) or the mic in the Inbox
+  header → `ui/Voice.jsx` (styles `.vm-*`), `assistant.js`; signs in with his Matrix token (server
+  checks whoami = @s). See features.md › Voice mode.
+- Seen in its log (1 Dec, 74 requests, median ~1.4 s): it can't reach the **Pirkiniai** grocery list
+  (groceries bot chat) — it "remembered" the item instead; and one calendar answer listed the same Hyrox
+  session three times (likely the same event in several calendars). Both open.
 
 ## People (personal CRM, from 28 Nov)
 
@@ -136,8 +171,14 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
 - History can only be added when a bridge **creates** a chat. Refill = rebuild the chat, or
   `start-chat <id>` via the bridge bot for a missing one. Telegram syncs up to 200 chats.
 - Messenger chats switched to encryption can lack history even with the backup PIN entered; his
-  **Facebook data export** (JSON) is the source for those — files go to `/root/server/imports/`
-  (private folder), import into the matching chats with original dates, skipping duplicates.
+  **Facebook data export** (JSON, ~1,900 chats, 777k messages since 2008) is being imported since 1 Dec
+  as read-only **history rooms** attached to the live chat (container `fbimport`, resumable; details in
+  server.md). It loads Synapse heavily (~130 % CPU) while running.
+- Instagram reels arrive as a picture when they come through the bridge's catch-up ("forward
+  backfill"); service `reels` asks the bridge to fetch the video (provisioning `resolve_media`).
+- **Disk**: sky's 100 GB filled on 29 Nov (backups had grown to 8 GB each by including the ollama and
+  whisper models) and Postgres stopped. Backups now leave the models out (~190 MB each). Synapse
+  media (~29 GB) is the biggest item; check `df -h /` before big imports or image builds.
 
 ## Working on it
 
@@ -146,9 +187,10 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
 - Before touching: `references/server.md` (server/bridges/history), `references/push.md`
   (notifications), `references/ai.md` (suggest service), `references/features.md` (app UI),
   `references/testing.md` (tests).
-- No node on sky: run `npm test` / `npx vite build` in Docker `node:22-alpine`. For UI, render the
-  component with made-up data in a small Vite harness (scratchpad) and screenshot with
-  `mcr.microsoft.com/playwright:v1.49.1-noble` at iPhone size. For his screen recordings, cut frames
+- No node on sky: run `npm test` / `npx vite build` in Docker `node:22-alpine`. For UI, run the dev
+  Synapse + mock bridge on port **18008** (8008 is the real Synapse) and the app with vite in Docker, then
+  drive it with `mcr.microsoft.com/playwright:v1.52.0-noble` (`npm i playwright@1.52.0` inside) at
+  iPhone size — recipe in testing.md. For his screen recordings, cut frames
   with the `linuxserver/ffmpeg` image into contact sheets.
 - Acting as him on sky: the double-puppet as_token in `data/synapse/doublepuppet.yaml` with
   `?user_id=@s:matrix.simas.fit`. Bridge commands: send to the bot's management room
@@ -157,7 +199,11 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
   repo** (made-up data only). Secrets (app passwords, .p8 keys, tokens) never in chat: he types them
   into sky via `read -rsp`. Changes to sky's SSH config need his explicit OK.
 - Explain in plain words; give commands in separate copyable blocks; report what was tested and what
-  only he can verify on his phone.
+  only he can verify on his phone (haptics, keyboard behaviour, real memory use).
+- **Several Claude sessions may work in `/root/inbox` at once** (seen 1 Dec: voice mode + Facebook
+  import in one, chat features in another). `git pull` before editing, commit only your own files,
+  and don't touch another session's unpushed commits. Production changes on sky (copying service
+  files, `docker compose up`) need his go-ahead in that conversation.
 
 ## Open items
 
@@ -170,8 +216,12 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
   OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix. The bridge did NOT redact
   password messages — redact them yourself (`redaction_retention_period: 1h` now).
 
-- Facebook/Messenger data export import (he requested the download 26 Nov; files go to
-  `/root/server/imports/`, then import into the matching chats with original dates).
+- Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
+  matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people
+  `--backfill`.
+- Asistentas: grocery list (Pirkiniai) access; duplicate calendar events across calendars.
+- Media memory cap (300 MB) is verified in code only — ask him how Activity Monitor looks on the Mac.
+- iMessage has no login-state check (health covers the four bridgev2 bridges only).
 - Not built: GIF/sticker picker, view-once media, starred messages, grouping by learned categories,
   recent-photos grid. iMessage stays basic (no edit/delete/polls: Air on Big Sur, Private API off).
 - Rotate the App Store Connect API key (advised).

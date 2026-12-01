@@ -53,3 +53,20 @@ Run `server/setup.sh` in a scratch copy (different host port, `BRIDGES=""`,
 - Docker Hub may rate-limit pulls (429); retry after ~20 s.
 - Ad sites like skelbiu.lt weren't reachable from the fetch tool even after
   allowing the host.
+
+## UI checks on sky (no node there; the real Synapse holds port 8008)
+
+1. Copy `dev/` to a scratch dir, change the host port to 18008: in `reset.sh` map
+   `-p 127.0.0.1:18008:8008` and use `localhost:18008` for the health check (the
+   `register_new_matrix_user -a http://localhost:8008` line runs inside the container: keep 8008);
+   in `mockbridge.py` set `HS = "http://localhost:18008"`. Run `./reset.sh`.
+2. App: `docker run -d --name inbox-dev-vite --network host -v /root/inbox/app:/w -w /w node:22-alpine
+   sh -c "npx vite --port 5180 --strictPort --host 127.0.0.1"`.
+3. Playwright: `docker run --rm --network host -v <dir>:/t -w /t mcr.microsoft.com/playwright:v1.52.0-noble
+   sh -c "npm i -s --no-save playwright@1.52.0; node check.mjs"`; sign in with Server
+   `http://localhost:18008`, simas / test1234. `page.route('**/media/v3/upload**')` with a delay
+   simulates a slow upload; extra mock events (reactions…) via `mockbridge.req(..., user=ghost)`.
+4. Clean up: `docker rm -f inbox-dev-vite inbox-dev-synapse`.
+- Server-side features (reels, dictation, transcripts) are tested against the real services by writing
+  the request into account data as @s (double-puppet token) and polling the result; remove test entries
+  afterwards.

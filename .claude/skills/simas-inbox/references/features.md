@@ -166,6 +166,43 @@ under the player; previews show "🎤 <text>".
   `manageLimitedPhotos`, `openSettings`. Older builds without them get a "Choose photos" tile.
   Mac/web keeps + (file picker) and ··· (poll, location).
 
+## 29 Nov – 1 Dec (chat, composer, Settings)
+
+- **Keyboard stays up after Send** (`keepTyping`/`sendTap`: stop pointerdown *and* mousedown; refocus
+  inside the same tap if iOS moved focus).
+- **Photos/videos show at once** (`client.startFile` / `sendFiles`): a local echo with the file's blob
+  URL, status `uploading` (◌ + dimmed + spinner), then upload and send with the same txn id; the real
+  event reuses the picture (`localMedia` mxc → blob). Failed upload → "Not sent. Tap to retry" (keeps the
+  File). Several files appear together.
+- **Media memory cap**: `mediaUrl` blob cache is LRU by bytes, `MEDIA_BUDGET` 300 MB, nothing used in the
+  last minute is dropped; preloading unchanged. (His Mac tab had reached 1.3 GB.)
+- **Groups**: sender photo beside the last message of their run (`withAvatar`, `.msg-avatar`), name in
+  their colour (`nameColor`, same palette as initials). One-to-one chats unchanged (his choice).
+- **Status line order**: edited · app dot · ticks · **time last** (his wording: time last in line).
+- **Reactions**: pills are buttons → `WhoReacted` sheet (photo, name, "You", tapped emoji first); counts
+  one per person (bridges can repeat a reaction).
+- **Copy** → menu closes + "Copied" toast (`toast()`/`Toaster` in common.jsx, `copyText` with
+  execCommand fallback); Settings copy buttons too.
+- **Haptics** (`@capacitor/haptics` 8.0.2, `haptic()`/`buttonHaptics()` in native.js): light on every
+  button tap (document click capture), medium on message long-press, heavy when recording starts.
+- **Mic**: hold 350 ms to record (`micHold`); a quick tap shows "Hold to record". Recording bar and
+  compose row are keyed (`rec` / `compose`) so the release can't click Send. Composer buttons 44 pt,
+  12 px from the screen edge.
+- **Dictation**: recording bar has **Aa Text** next to Send → `client.dictate(blob, ms, onProgress, room)`
+  uploads the audio (not a message), files a request in global account data `fit.simas.inbox.dictate`,
+  waits for {text, lang}; "Writing your message out 45%" line (`DictateProgress`); text goes into the box
+  + "(tekstas padiktuotas, gali būti klaidų)" (English: "(dictated, may contain errors)"); he checks and
+  sends. On send, `wordFixes(dictated, sent)` (format.js, tested) → `client.learnWords` → vocab edits.
+- **Settings › Dictation words** (`VocabSettings`): add/remove words; learned ones marked "learned";
+  removing a learned word puts it in `removed` so it isn't learned back.
+- **Instagram reels/stories**: an unresolved one (`com.beeper.unresolved_media`) shows ▶ over its picture
+  (`Reel`) → `client.requestReel` (room account data `fit.simas.inbox.reels`); the bridge edits it into a
+  video (`com.beeper.dont_render_edited` → no "edited"). Shared posts show a short link instead of
+  "[url](url)"; previews say "🎬 Reel" / "📖 Story".
+- **Red number on the Settings gear** (`settingsAlerts`): Claude sign-in trouble + bridges not ok in
+  `fit.simas.inbox.health` (ignored if not checked for a day). Settings › Connected apps shows the problem
+  on that bridge's row. The old blue "sign-in needs renewing" bar is gone.
+
 ## Voice mode — Asistentas (Dec 2026)
 
 - Opens from the **Action Button / Shortcuts / Siri** ("Ask Asistentas", App Intent in

@@ -814,3 +814,4 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .who-reacted ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 .who-reacted li { display: flex; align-items: center; gap: 12px; padding: 8px 6px; }
 .who-reacted .who-emoji { font-size: 22px; }
+.voice-cal { background: var(--surface-2); font-size: 17px; }

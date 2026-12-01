@@ -244,27 +244,32 @@ export default function Voice({ client, onClose }) {
         )}
 
         {turn?.cards?.map((c, i) => {
-          const done = turn.sent?.some((s) => s.room === c.room)
+          const event = c.kind === 'event'
+          const done = turn.sent?.some((s) => (event ? s.title === c.title : s.room === c.room))
           const net = NET_KEY[c.network] || 'matrix'
           return (
             <div key={i} className={`voice-card ${done ? 'sent' : ''} ${turn.cancelled ? 'cancelled' : ''}`}>
               <div className="voice-card-head">
-                <span className="voice-initial" style={{ background: networkInfo(net).color }}>{(c.who || '?').trim()[0]}</span>
+                {event
+                  ? <span className="voice-initial voice-cal" aria-hidden="true">📅</span>
+                  : <span className="voice-initial" style={{ background: networkInfo(net).color }}>{(c.who || '?').trim()[0]}</span>}
                 <span className="grow bold">{c.who}</span>
-                <NetBadge net={net} label />
+                {!event && <NetBadge net={net} label />}
               </div>
               <p className="voice-card-text">{c.text}</p>
               {turn.confirm ? (
                 <div className="voice-card-actions">
                   <button className="voice-btn" onClick={() => decide(false)}>Cancel</button>
-                  <button className="voice-btn primary" onClick={() => decide(true)}><Icon name="send" size={18} /> Send</button>
+                  <button className="voice-btn primary" onClick={() => decide(true)}>
+                    {event ? <><Icon name="check" size={18} /> Add</> : <><Icon name="send" size={18} /> Send</>}
+                  </button>
                 </div>
               ) : done ? (
                 <div className="voice-card-actions">
-                  <span className="voice-sent"><Icon name="check" size={18} /> Sent</span>
-                  <button className="voice-btn" onClick={() => openChat(c.room)}>Open chat</button>
+                  <span className="voice-sent"><Icon name="check" size={18} /> {event ? 'Added' : 'Sent'}</span>
+                  {!event && <button className="voice-btn" onClick={() => openChat(c.room)}>Open chat</button>}
                 </div>
-              ) : turn.cancelled ? <div className="voice-card-actions"><span className="muted">Not sent</span></div> : null}
+              ) : turn.cancelled ? <div className="voice-card-actions"><span className="muted">{event ? 'Not added' : 'Not sent'}</span></div> : null}
               {turn.confirm && <p className="voice-hint muted small">or say “taip” / “ne”</p>}
             </div>
           )

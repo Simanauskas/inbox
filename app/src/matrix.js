@@ -22,6 +22,7 @@ const SYNC_FILTER = filter(20)
 // What's kept on the device so the app opens instantly next time.
 const CACHE_VERSION = 1
 const CACHE_EVENTS_PER_ROOM = 15
+const DICTATE_TYPE = 'fit.simas.inbox.dictate' // dictated messages, written out on sky (server/transcribe)
 const MEDIA_BUDGET = 300 * 1024 * 1024 // photos, videos and voice kept in memory
 
 export const VIEWING_TYPE = 'fit.simas.inbox.viewing'
@@ -653,6 +654,36 @@ export class Client {
     try { localStorage.removeItem('inbox.quietRooms') } catch {}
   }
 
+
+  // Dictation: the recording goes to sky (uploaded, not sent to anyone); sky writes it out
+  // (Whisper + Claude) into global account data fit.simas.inbox.dictate. onProgress gets
+  // { progress, eta } while it works; resolves with { text, lang }.
+  async dictate(blob, durationMs, onProgress = () => {}) {
+    const type = (blob.type || 'audio/webm').split(';')[0]
+    const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'
+    const mxc = await this.upload(new File([blob], `Dictation.${ext}`, { type }))
+    const id = txnId()
+    const path = `/_matrix/client/v3/user/${enc(this.userId)}/account_data/${DICTATE_TYPE}`
+    let doc = {}
+    try { doc = await this.api('GET', path) } catch {}
+    doc.requests = [...(doc.requests || []), { id, mxc, ms: Math.round(durationMs) }]
+    doc.r = { ...(doc.r || {}), [id]: { pending: true, progress: 1, at: Date.now() } }
+    this.accountData[DICTATE_TYPE] = doc
+    await this.api('PUT', path, doc)
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        const r = this.accountData[DICTATE_TYPE]?.r?.[id]
+        if (!r) return
+        if (r.text !== undefined) { done(); resolve({ text: r.text, lang: r.lang }) }
+        else if (r.error) { done(); reject(new Error(r.error)) }
+        else onProgress(r)
+      }
+      const t = setTimeout(() => { done(); reject(new Error('sky took too long')) }, 4 * 60_000)
+      const done = () => { this.listeners.delete(check); clearTimeout(t) }
+      this.listeners.add(check)
+      check()
+    })
+  }
 
   async sendVoice(roomId, blob, durationMs) {
     let type = (blob.type || 'audio/webm').split(';')[0]

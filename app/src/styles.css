@@ -736,3 +736,8 @@ body.swiping .base-layer { filter: brightness(0.85); }
 /* "Copied" and similar: a small pill above the message box, fades out */
 .toast { position: fixed; left: 50%; bottom: calc(96px + var(--kb, 0px)); transform: translateX(-50%); z-index: 1000; background: rgba(30, 30, 32, 0.92); color: #fff; font-size: 14px; font-weight: 600; padding: 8px 16px; border-radius: 99px; pointer-events: none; animation: toast-in 1.5s ease forwards; }
 @keyframes toast-in { 0% { opacity: 0; transform: translate(-50%, 8px); } 12% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* recording bar: "Aa Text" writes the recording out instead of sending the voice */
+.dictate-btn { height: 44px; padding: 0 14px; border-radius: 22px; background: var(--surface-2); color: var(--accent); font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.dictate-btn span { font-weight: 600; font-size: 14px; }
+.dictate-progress { margin: 2px 6px 8px; }

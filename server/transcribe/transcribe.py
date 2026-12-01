@@ -29,12 +29,17 @@ THREADS = int(os.environ.get("WHISPER_THREADS", "4"))  # leave CPU for Synapse a
 MAX_SECONDS = 600
 TOKEN = re.search(r'^as_token:\s*"?([^"\s]+)"?', open(os.environ.get("AS_TOKEN_FILE", "/app/doublepuppet.yaml")).read(), re.M).group(1)
 TYPE = "fit.simas.inbox.transcripts"
+# Dictation: he records, but sends text. The app uploads the recording (not as a message) and
+# asks here, in global account data:
+#   fit.simas.inbox.dictate = {"requests": [{"id", "mxc", "ms"}], "r": {id: {pending, progress, eta} | {text, lang} | {error}}}
+DICTATE = "fit.simas.inbox.dictate"
+DICTATE_KEEP = 10
 KEEP = 300  # transcripts kept per chat
 CLAUDE_DIR = os.environ.get("CLAUDE_DIR", "/opt/claude")
 
 FILTER = {
     "presence": {"not_types": ["*"]},
-    "account_data": {"not_types": ["*"]},
+    "account_data": {"types": [DICTATE]},
     "room": {
         "timeline": {"limit": 20, "types": ["m.room.message"]},
         "state": {"types": []},
@@ -95,7 +100,17 @@ def claude_bin():
         return None
 
 
-def cleanup(text):
+DICTATION = (
+    "You turn Simas's dictated message (automatic speech recognition, mostly Lithuanian, sometimes English) "
+    "into the text message he would have typed himself, in the same language he spoke. Fix misheard words "
+    "using context; use correct spelling with diacritics, proper punctuation and capital letters; remove filler "
+    "words (ee, nu, žinai, tipo, um, like), repeated words and false starts; where he corrects himself, keep only "
+    "the correction. Keep his meaning, his casual tone and wording, slang and names. Do not add anything (no "
+    "greetings, sign-offs or explanations), do not summarize, do not translate. Output only the message text."
+)
+
+
+def cleanup(text, system=CLEANUP, lo=0.5, hi=1.6):
     token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
     exe = claude_bin()
     if not token or not exe or len(text) < 3:
@@ -103,10 +118,10 @@ def cleanup(text):
     env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp/claude-home", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_OAUTH_TOKEN": token}
     try:
         r = subprocess.run([exe, "-p", "--model", os.environ.get("CLAUDE_MODEL", "sonnet"), "--tools", "", "--no-session-persistence",
-                            "--system-prompt", CLEANUP], input=text, capture_output=True, text=True, timeout=90, env=env)
+                            "--system-prompt", system], input=text, capture_output=True, text=True, timeout=90, env=env)
         out = r.stdout.strip()
         # a clean-up never changes the length much; anything else is a refusal or a ramble
-        if r.returncode == 0 and out and 0.5 < len(out) / max(1, len(text)) < 1.6:
+        if r.returncode == 0 and out and lo < len(out) / max(1, len(text)) < hi:
             return out
     except Exception as e:  # noqa: BLE001
         log("clean-up failed:", str(e)[:100])
@@ -133,7 +148,7 @@ RATE = 0.5  # Whisper seconds per second of audio on sky, after the start-up (fi
 MIN_SECONDS = 20  # start-up: even a few-second message takes about this long on sky
 
 
-def transcribe(ev, report=lambda pct, eta: None):
+def transcribe(ev, report=lambda pct, eta: None, dictation=False):
     """report(percent, seconds left) is called every few seconds while it works."""
     global RATE
     dur = ((ev["content"].get("info") or {}).get("duration") or 30000) / 1000
@@ -179,7 +194,8 @@ def transcribe(ev, report=lambda pct, eta: None):
     if not raw:
         return {"text": "", "lang": info.language, "at": int(time.time() * 1000)}
     report(92, CLEANUP_SECONDS)
-    text = cleanup(raw)
+    # dictation may lose fillers and false starts, so it can come out much shorter
+    text = cleanup(raw, DICTATION, 0.3, 1.4) if dictation else cleanup(raw)
     log(f"voice message ({info.language}, {heard:.0f}s + clean-up) transcribed")
     out = {"text": text, "lang": info.language, "at": int(time.time() * 1000)}
     if text != raw:
@@ -246,6 +262,41 @@ def requested(room, doc):
             doc = handle(room, ev, doc)
 
 
+def dictate(doc):
+    """His dictated messages: the recording → finished text, back in the same account data."""
+    for req in list(doc.get("requests", [])):
+        rid = req.get("id")
+        state = (doc.get("r") or {}).get(rid) or {}
+        if not rid or state.get("text") is not None or state.get("error"):
+            doc["requests"] = [x for x in doc["requests"] if x.get("id") != rid]
+            continue
+        r = doc.setdefault("r", {})
+
+        def save_dictate():
+            if len(doc["r"]) > DICTATE_KEEP:
+                doc["r"] = dict(sorted(doc["r"].items(), key=lambda kv: kv[1].get("at", 0))[-DICTATE_KEEP:])
+            matrix("PUT", f"/_matrix/client/v3/user/{q(USER)}/account_data/{DICTATE}", doc)
+
+        def report(pct, left):
+            now = int(time.time() * 1000)
+            r[rid] = {"pending": True, "progress": int(pct), "eta": now + int(max(0, left) * 1000), "at": now}
+            try:
+                save_dictate()
+            except Exception:  # noqa: BLE001
+                pass
+
+        ev = {"content": {"url": req.get("mxc", ""), "info": {"duration": req.get("ms") or 30000}}}
+        try:
+            out = transcribe(ev, report, dictation=True)
+            r[rid] = {"text": out.get("text", ""), "lang": out.get("lang"), "at": int(time.time() * 1000)}
+            log(f"dictation ({out.get('lang')}) written out")
+        except Exception as e:  # noqa: BLE001
+            log("dictation failed:", str(e)[:150])
+            r[rid] = {"error": "Couldn't write it out", "at": int(time.time() * 1000)}
+        doc["requests"] = [x for x in doc["requests"] if x.get("id") != rid]
+        save_dictate()
+
+
 def main():
     since = None
     while True:
@@ -254,6 +305,9 @@ def main():
             if since:
                 params["since"] = since
             res = matrix("GET", "/_matrix/client/v3/sync", params=params)
+            for ad in (res.get("account_data") or {}).get("events", []):
+                if ad.get("type") == DICTATE and (ad.get("content") or {}).get("requests"):
+                    dictate(ad["content"])  # he's waiting on these: before anything else
             for room, r in (res.get("rooms", {}).get("join") or {}).items():
                 for ad in (r.get("account_data") or {}).get("events", []):
                     if ad.get("type") == TYPE and (ad.get("content") or {}).get("requests"):

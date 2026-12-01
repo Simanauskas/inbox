@@ -644,7 +644,7 @@ function useRecorder(onDone) {
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop())
       const ms = Date.now() - began
-      if (send && ms > 600 && chunks.length) onDone(new Blob(chunks, { type: recorder.mimeType || chunks[0].type }), ms)
+      if (send && ms > 600 && chunks.length) onDone(new Blob(chunks, { type: recorder.mimeType || chunks[0].type }), ms, send === 'text' ? 'text' : 'voice')
     }
     recorder.stop()
   }
@@ -703,7 +703,26 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
   const typingAt = useRef(0)
   const area = useRef(null)
   const net = model.info[target]?.network
-  const voice = useRecorder(async (blob, ms) => {
+  // Text instead of voice: sky writes the recording out (proper spelling and punctuation), it
+  // lands in the box with a short note that it was dictated, and he checks it and sends.
+  const [dictating, setDictating] = useState(null) // { progress, eta } while sky works on it
+  async function dictate(blob, ms) {
+    setDictating({ progress: 1 })
+    try {
+      const { text: said, lang } = await client.dictate(blob, ms, (p) => setDictating({ progress: p.progress, eta: p.eta }))
+      if (!said.trim()) { setErr("Didn't catch any words in that recording."); return }
+      const note = lang === 'en' ? '(dictated, may contain errors)' : '(tekstas padiktuotas, gali būti klaidų)'
+      const full = `${said.trim()} ${note}`
+      setText((t) => (t.trim() ? `${t.trimEnd()} ${full}` : full))
+      setTimeout(() => { const el = area.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length) } }, 0)
+    } catch (e) {
+      setErr(`Couldn't write it out: ${e.message}`)
+    } finally {
+      setDictating(null)
+    }
+  }
+  const voice = useRecorder(async (blob, ms, mode) => {
+    if (mode === 'text') return dictate(blob, ms)
     onSent()
     try { await client.sendVoice(target, blob, ms) } catch (e) { setErr(`Couldn't send the voice message: ${e.message}`) }
   })
@@ -953,12 +972,14 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
           ))}
         </div>
       )}
+      {dictating && <DictateProgress p={dictating} />}
       {voice.rec ? (
         <div key="rec" className="compose-row recording">
           <button className="icon-btn danger" onClick={() => voice.stop(false)} aria-label="Cancel voice message"><Icon name="trash" /></button>
           <span className="rec-dot" />
           <span className="rec-time">{fmtDur(voice.elapsed)}</span>
           <span className="rec-hint">Recording for {networkInfo(net).name}…</span>
+          <button className="dictate-btn" onClick={() => voice.stop('text')} aria-label="Write it out as text instead" title="Send as text">Aa<span>Text</span></button>
           <button className="send" onClick={() => voice.stop(true)} aria-label="Send voice message" style={color}><Icon name="send" /></button>
         </div>
       ) : (
@@ -1270,6 +1291,20 @@ function Transcript({ client, room, ev }) {
 
 // "Transcribing 45% · ~12 s left" with a line that fills; the seconds count down here
 // between sky's updates (every ~3 s).
+// "Writing it out… 45%" while sky turns his dictation into text
+function DictateProgress({ p }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(i) }, [])
+  const pct = Math.max(1, Math.min(99, p.progress || 1))
+  const left = p.eta ? Math.max(1, Math.round((p.eta - Date.now()) / 1000)) : null
+  return (
+    <div className="transcript-progress dictate-progress">
+      <div className="tp-track"><div className="tp-fill" style={{ width: `${pct}%` }} /></div>
+      <div className="tp-label">Writing your message out {pct}%{left ? ` · ~${left} s left` : ''}</div>
+    </div>
+  )
+}
+
 function TranscribeProgress({ t }) {
   const [, tick] = useState(0)
   useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(i) }, [])

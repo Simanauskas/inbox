@@ -10,9 +10,10 @@ sees as `window.inboxDesktop`); the web side is `app/src/desktop.js` (+ hooks in
   with `Inbox-mac.zip` (Apple silicon, ad-hoc signed; no Developer ID yet).
 - On sky, `install-mac-app` fetches the newest release to `/root/inbox-mac/Inbox-mac.zip`.
 
-Install / update on the Mac (one line in Terminal; installed this way macOS doesn't block it):
+Install / update on the Mac (one line in Terminal; installed this way macOS doesn't block it). It goes to
+"Inbox Mac.app" so it never touches the TestFlight iPad app, which is also /Applications/Inbox.app:
 
-    ssh sky cat /root/inbox-mac/Inbox-mac.zip > /tmp/Inbox.zip && pkill -x Inbox; rm -rf /Applications/Inbox.app && ditto -x -k /tmp/Inbox.zip /Applications && open /Applications/Inbox.app
+    ssh sky cat /root/inbox-mac/Inbox-mac.zip > /tmp/Inbox.zip && rm -rf /tmp/InboxMac && mkdir /tmp/InboxMac && ditto -x -k /tmp/Inbox.zip /tmp/InboxMac && osascript -e 'quit app "Inbox Mac"'; rm -rf "/Applications/Inbox Mac.app" && mv /tmp/InboxMac/Inbox.app "/Applications/Inbox Mac.app" && open "/Applications/Inbox Mac.app"
 
 What it adds over the browser / iPad app:
 - Mac window and menus (Edit, View with zoom, Donna, Window); closing the window keeps Inbox running

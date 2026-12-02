@@ -26,6 +26,11 @@ export function confirm(client, id, yes) {
   return post(client, '/confirm', JSON.stringify({ id, yes }), 'application/json')
 }
 
+// A tapped choice (send / another wording / cancel / a suggested next step)
+export function choose(client, choice) {
+  return post(client, '/choose', JSON.stringify({ choice }), 'application/json')
+}
+
 export const speechUrl = (path) => (path ? ASSISTANT_URL + path : null)
 
 // --- listening: when did he start and stop talking? (simple energy-based end-of-speech) ---

@@ -829,3 +829,19 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .donna-chip { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--accent); color: var(--accent); font-weight: 600; font-size: 14px; }
 .donna-chip.on { background: var(--accent); color: var(--accent-text); }
 .donna-chip:disabled:not(.on) { opacity: .45; }
+
+.donna-choices { display: flex; flex-direction: column; gap: 6px; }
+.donna-choice { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border-radius: 12px; text-align: left;
+  background: color-mix(in srgb, var(--text) 8%, transparent); font-weight: 600; font-size: 15px; line-height: 1.25; }
+.donna-choice.variant { font-weight: 500; }
+.donna-choice.primary { background: var(--accent); color: var(--accent-text); }
+.donna-choice.on { outline: 2px solid var(--accent); }
+.donna-choice:disabled:not(.on) { opacity: .45; }
+.donna-letter { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, currentColor 18%, transparent); }
+
+.vm-choices { display: flex; flex-direction: column; gap: 8px; }
+.vm-choice { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 10px 16px; border-radius: 14px; text-align: left;
+  background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 17px; line-height: 1.25; box-shadow: var(--shadow); }
+.vm-choice.variant { font-weight: 500; }
+.vm-choice.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }

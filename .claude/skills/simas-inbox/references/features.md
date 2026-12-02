@@ -217,6 +217,6 @@ under the player; previews show "🎤 <text>".
   app signs in with its Matrix token (server checks whoami = @s).
 - **Donna's chat**: the Matrix account `@donna` (called Tony, `@tony`, until 2 Dec 2026; old messages with fit.simas.tony.* still render) has a direct chat with him (made by the assistant service). Typed
   messages, dictation and voice notes go to the same brain; voice-mode exchanges are copied in (his words marked
-  `fit.simas.donna.mirror`). Donna's messages may carry `fit.simas.donna.card` (things to confirm: Taip / Ne buttons)
+  `fit.simas.donna.mirror`). Donna's messages may carry `fit.simas.donna.card` (things to confirm) and `fit.simas.donna.choices` (A/B/C: send, other wordings, change, cancel, or her next-step suggestions; a tap sends the label with `fit.simas.donna.choice`; voice mode posts /choose)
   and `fit.simas.donna.options` (answers to tap); `DonnaMessage` in Thread.jsx draws them and a tap sends the answer
   as a plain message.

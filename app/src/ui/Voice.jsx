@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ask, confirm as confirmAction, speechUrl, vadStep } from '../assistant.js'
+import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep } from '../assistant.js'
 import { haptic } from '../native.js'
 import { go } from '../router.js'
 import { Icon, NetBadge } from './common.jsx'
@@ -166,7 +166,7 @@ export default function Voice({ client, onClose }) {
     const before = prev || turnRef.current
     const answered = !r.cards?.length && !!before?.confirm // this reply answered the card on screen
     const cards = r.cards?.length ? r.cards : answered || r.sent?.length ? before?.cards || [] : []
-    const next = { heard: r.heard ?? '', say: r.text || r.say, cards, confirm: r.confirm, sent: r.sent || [], cancelled: answered && !r.sent?.length }
+    const next = { heard: r.heard ?? '', say: r.text || r.say, cards, confirm: r.confirm, sent: r.sent || [], cancelled: answered && !r.sent?.length, choices: r.choices || [] }
     setTurn(next)
     speak(r)
   }
@@ -201,6 +201,15 @@ export default function Voice({ client, onClose }) {
     haptic(yes ? 'medium' : 'light')
     setTurn({ ...t, confirm: '' })
     run(confirmAction(client, t.confirm, yes), { ...t, heard: '' })
+  }
+
+  // A/B/C: send as it is, another wording, change it, cancel — or one of her suggested next steps
+  function pick(ch) {
+    const t = turnRef.current
+    stopAll()
+    haptic(ch.primary ? 'medium' : 'light')
+    setTurn({ ...t, confirm: '', choices: [] })
+    run(chooseAction(client, ch), { ...t, heard: '' })
   }
 
   function sendTyped(e) {
@@ -257,7 +266,7 @@ export default function Voice({ client, onClose }) {
                 {!event && <NetBadge net={net} label />}
               </div>
               <p className="vm-card-text">{c.text}</p>
-              {turn.confirm ? (
+              {turn.confirm && turn.choices?.length ? null : turn.confirm ? (
                 <div className="vm-card-actions">
                   <button className="vm-btn" onClick={() => decide(false)}>Cancel</button>
                   <button className="vm-btn primary" onClick={() => decide(true)}>
@@ -270,10 +279,21 @@ export default function Voice({ client, onClose }) {
                   {!event && <button className="vm-btn" onClick={() => openChat(c.room)}>Open chat</button>}
                 </div>
               ) : turn.cancelled ? <div className="vm-card-actions"><span className="muted">{event ? 'Not added' : 'Not sent'}</span></div> : null}
-              {turn.confirm && <p className="vm-hint muted small">or say “taip” / “ne”</p>}
             </div>
           )
         })}
+        {turn?.choices?.length > 0 && phase !== 'thinking' && (
+          <div className="vm-choices">
+            {turn.choices.map((ch, i) => (
+              <button key={i} className={`vm-choice ${ch.primary ? 'primary' : ''} ${ch.variant !== undefined ? 'variant' : ''}`} onClick={() => pick(ch)}>
+                {ch.variant !== undefined && <span className="donna-letter">{String.fromCharCode(66 + ch.variant)}</span>}
+                {ch.primary && turn.choices.some((x) => x.variant !== undefined) && <span className="donna-letter">A</span>}
+                <span>{ch.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {turn?.confirm && <p className="vm-hint muted small">or just say it: “taip”, “antrą”, “ne”…</p>}
       </div>
 
       {typing ? (

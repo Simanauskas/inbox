@@ -381,18 +381,23 @@ function MessageBody({ client, ev, members, room }) {
   }
 }
 
-// Donna (the assistant, @donna) answers with a card to confirm (Send / Add) or a few answers to tap.
-// Tapping sends that answer as an ordinary message ("taip" / "ne" / the option), so the chat stays a
-// plain conversation that also works in any other Matrix app.
+// Donna (the assistant, @donna) answers with a card to confirm and/or smart choices (A/B/C): do it, other
+// wordings of the message, change it, cancel — or her suggested next steps. A tap sends the choice as an
+// ordinary message (its label as text, so the chat reads well anywhere) carrying fit.simas.donna.choice,
+// which tells her exactly which choice it was.
 export function DonnaMessage({ client, room, c }) {
   const [picked, setPicked] = useState(null)
   const card = c['fit.simas.donna.card'] || c['fit.simas.tony.card'] // (tony: her name until Dec 2026)
-  const options = c['fit.simas.donna.options'] || c['fit.simas.tony.options'] || []
+  const choices = c['fit.simas.donna.choices'] ||
+    (c['fit.simas.donna.options'] || c['fit.simas.tony.options'] || []).map((o) => ({ label: o, reply: o })).concat(
+      card?.confirm ? [{ label: card.yes || 'Taip', reply: 'taip', primary: true }, { label: card.no || 'Ne', reply: 'ne' }] : [])
   const text = card ? (c.body || '').split('\n\n')[0] : c.body || ''
-  const answer = (label, reply) => {
-    if (picked || !room?.id) return
-    setPicked(label)
-    client.send(room.id, { msgtype: 'm.text', body: reply }).catch(() => setPicked(null))
+  const choose = (i) => {
+    const ch = choices[i]
+    if (picked !== null || !room?.id || !ch) return
+    setPicked(i)
+    const body = ch.label.replace(/^„|“$/g, '')
+    client.send(room.id, { msgtype: 'm.text', body, 'fit.simas.donna.choice': ch }).catch(() => setPicked(null))
   }
   return (
     <span className="donna">
@@ -403,15 +408,17 @@ export function DonnaMessage({ client, room, c }) {
           <span className="donna-card-text">{k.text}</span>
         </span>
       ))}
-      {card?.confirm && (
-        <span className="donna-actions">
-          <button className={`donna-btn ${picked === 'no' ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer('no', 'ne') }}>{card.no || 'Ne'}</button>
-          <button className={`donna-btn primary ${picked === 'yes' ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer('yes', 'taip') }}>{card.yes || 'Taip'}</button>
-        </span>
-      )}
-      {options.length > 0 && (
-        <span className="donna-options">
-          {options.map((o) => <button key={o} className={`donna-chip ${picked === o ? 'on' : ''}`} disabled={!!picked} onClick={(e) => { e.stopPropagation(); answer(o, o) }}>{o}</button>)}
+      {choices.length > 0 && (
+        <span className="donna-choices">
+          {choices.map((ch, i) => (
+            <button key={i} disabled={picked !== null}
+              className={`donna-choice ${ch.primary ? 'primary' : ''} ${ch.variant !== undefined ? 'variant' : ''} ${picked === i ? 'on' : ''}`}
+              onClick={(e) => { e.stopPropagation(); choose(i) }}>
+              {ch.variant !== undefined && <span className="donna-letter">{String.fromCharCode(66 + ch.variant)}</span>}
+              {ch.primary && choices.some((x) => x.variant !== undefined) && <span className="donna-letter">A</span>}
+              <span>{ch.label}</span>
+            </button>
+          ))}
         </span>
       )}
     </span>

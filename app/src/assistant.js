@@ -34,20 +34,23 @@ export function choose(client, choice) {
 export const speechUrl = (path) => (path ? ASSISTANT_URL + path : null)
 
 // --- listening: when did he start and stop talking? (simple energy-based end-of-speech) ---
-// The first quarter second sets the room's noise level; speech is clearly louder than that;
-// after he has spoken, END_MS of quiet ends the turn. Pure, so it can be tested.
-export const VAD = { CALIBRATE_MS: 250, START_FRAMES: 3, END_MS: 1100, NO_SPEECH_MS: 8000, MAX_MS: 45000 }
+// The first quarter second sets the room's noise level (its QUIETEST frame, capped, so talking straight
+// away can't make his own voice the "noise"); speech is clearly louder than that; after he has spoken,
+// END_MS of quiet ends the turn. `peak` is the loudest frame: on 'nothing' the app still sends the
+// recording when the meter heard something, or heard nothing at all (a dead meter on iOS, not silence).
+// Pure, so it can be tested.
+export const VAD = { CALIBRATE_MS: 250, START_FRAMES: 3, END_MS: 1100, NO_SPEECH_MS: 8000, MAX_MS: 45000, FLOOR_CAP: 0.015 }
 
 export function vadStep(state, rms, now) {
   const s = { ...state }
-  if (!s.t0) { s.t0 = now; s.floor = rms; s.n = 1 }
+  if (!s.t0) { s.t0 = now; s.floor = rms; s.peak = 0 }
+  s.peak = Math.max(s.peak || 0, rms)
   const age = now - s.t0
   if (age < VAD.CALIBRATE_MS) {
-    s.floor = (s.floor * s.n + rms) / (s.n + 1)
-    s.n += 1
+    s.floor = Math.min(s.floor, rms)
     return { ...s, event: null }
   }
-  const floor = Math.max(s.floor, 0.004)
+  const floor = Math.min(Math.max(s.floor, 0.004), VAD.FLOOR_CAP)
   const loud = rms > Math.max(0.02, floor * 2.5)
   const quiet = rms < Math.max(0.012, floor * 1.6)
   if (!s.speaking) {
@@ -61,3 +64,7 @@ export function vadStep(state, rms, now) {
   if (age > VAD.MAX_MS) return { ...s, event: s.speaking ? 'end' : 'nothing' }
   return { ...s, event: null }
 }
+
+// After 'nothing': send the recording anyway? Yes when the meter was dead (all ~0: iOS gave no levels)
+// or something was clearly heard; no for a quiet room (the app says it heard nothing instead).
+export const sendAnyway = (peak) => peak < 0.0005 || peak > 0.02

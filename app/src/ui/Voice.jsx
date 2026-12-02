@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep } from '../assistant.js'
+import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep, sendAnyway } from '../assistant.js'
 import { haptic } from '../native.js'
 import { go } from '../router.js'
 import { Icon, NetBadge } from './common.jsx'
@@ -115,7 +115,7 @@ export default function Voice({ client, onClose }) {
       if (orb.current) orb.current.style.setProperty('--level', Math.min(1, rms * 9).toFixed(3))
       vad = vadStep(vad, rms, Date.now())
       if (vad.event === 'end') finish(true)
-      else if (vad.event === 'nothing') finish(false)
+      else if (vad.event === 'nothing') finish(sendAnyway(vad.peak) ? 'unsure' : false)
     }, 50)
     live.current = { stream, recorder, timer }
     recorder.start(250)
@@ -135,6 +135,7 @@ export default function Voice({ client, onClose }) {
         haptic('light')
         if (!send || !chunks.length) {
           setPhase('idle') // nothing said: a card on screen keeps its buttons
+          setErr(chunks.length ? 'I didn’t hear anything. Tap the mic and try again.' : 'The microphone gave no sound. Tap the mic and try again.')
           if (!turnRef.current?.confirm) closeSoon()
           return
         }

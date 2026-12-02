@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { vadStep, VAD } from './assistant.js'
+import { vadStep, VAD, sendAnyway } from './assistant.js'
 
 // one sound level per 50 ms frame; how the turn ended ('end' / 'nothing') and when
 function run(levels) {
@@ -31,4 +31,24 @@ test('it gives up when nothing is said', () => {
 
 test('in a noisy room, noise alone is not speech', () => {
   assert.equal(run([...rep(0.03, 300), ...rep(0.035, 3000)]).event, null)
+})
+
+test('talking straight away still counts as speech (his voice is not taken for noise)', () => {
+  const r = run([...rep(0.08, 300), ...rep(0.01, 100), ...rep(0.09, 1500), ...rep(0.004, 2000)])
+  assert.equal(r.event, 'end')
+})
+
+test('talking straight away without any gap still ends after he stops', () => {
+  const r = run([...rep(0.07, 2500), ...rep(0.004, 2000)])
+  assert.equal(r.event, 'end')
+})
+
+test('a dead level meter (all zeros) is sent anyway; a quiet room is not', () => {
+  let s = {}
+  for (let i = 0; i < 200; i++) s = vadStep(s, 0, 1000 + i * 50)
+  assert.equal(s.event, 'nothing')
+  assert.equal(sendAnyway(s.peak), true)
+  s = {}
+  for (let i = 0; i < 200; i++) s = vadStep(s, 0.003, 1000 + i * 50)
+  assert.equal(sendAnyway(s.peak), false)
 })

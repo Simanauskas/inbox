@@ -203,20 +203,9 @@ under the player; previews show "🎤 <text>".
   `fit.simas.inbox.health` (ignored if not checked for a day). Settings › Connected apps shows the problem
   on that bridge's row. The old blue "sign-in needs renewing" bar is gone.
 
-## Voice mode and chat — Donna, the assistant (Dec 2026)
+## Donna's front ends (Dec 2026)
 
-- Opens from the **Action Button / Shortcuts / Siri** ("Ask Donna", App Intent in
-  `app/ios/App/App/AssistantIntent.swift`; the plugin's `takeAssistantRequest` + `assistant` event hand it
-  to the web app) or the **mic in the Inbox header** (Mac too). `app/src/ui/Voice.jsx`, `app/src/assistant.js`.
-- Listens at once and ends the turn itself (`vadStep`: noise floor, then ~1.1 s of quiet; tested in
-  `assistant.test.js`); earcon + haptic on start/stop; tap the orb to finish early or to interrupt the reply;
-  "Aa" types instead. Messages/Revolut requests come as a card: Send / Cancel or spoken "taip"/"ne"; after
-  sending, "Open chat". Closes itself ~8 s after the last reply.
-- Server: the separate assistant service on sky (`/root/assistant`, https://assistant.simas.fit; not part of this
-  repo): OpenAI speech-to-text, Claude decides, OpenAI voice for the spoken reply (`/speech/<id>.mp3`). The
-  app signs in with its Matrix token (server checks whoami = @s).
-- **Donna's chat**: the Matrix account `@donna` (called Tony, `@tony`, until 2 Dec 2026; old messages with fit.simas.tony.* still render) has a direct chat with him (made by the assistant service). Typed
-  messages, dictation and voice notes go to the same brain; voice-mode exchanges are copied in (his words marked
-  `fit.simas.donna.mirror`). Donna's messages may carry `fit.simas.donna.card` (things to confirm) and `fit.simas.donna.choices` (A/B/C: send, other wordings, change, cancel, or her next-step suggestions; a tap sends the label with `fit.simas.donna.choice`; voice mode posts /choose)
-  and `fit.simas.donna.options` (answers to tap); `DonnaMessage` in Thread.jsx draws them and a tap sends the answer
-  as a plain message.
+Everything about Donna — server, voice mode, chat cards, notifications, Mac — is in the **donna** skill
+(`references/inbox.md` there). Here only: voice mode = `app/src/ui/Voice.jsx` + `app/src/assistant.js`
+(classes `.vm-*`), chat cards = `DonnaMessage` in `app/src/ui/Thread.jsx`, App Intent =
+`app/ios/App/App/AssistantIntent.swift`, notification buttons = `NotificationActions.swift` (push.md).

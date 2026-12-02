@@ -1,6 +1,6 @@
 ---
 name: "simas-inbox"
-description: "Simas's own messaging app 'Inbox' (repo Simanauskas/inbox, inbox.simas.fit, TestFlight iPhone app, Matrix server matrix.simas.fit on his VPS 'sky'): one thread per person across WhatsApp, Telegram, Messenger, Instagram, iMessage and SMS via Synapse, mautrix bridges, BlueBubbles and Sygnal push, plus Claude reply suggestions, voice-note transcripts, dictation and the Asistentas voice assistant. Use whenever he mentions Inbox, sky, merging chats, which app a reply goes out on, bridge logins, missing chats or history, the Facebook import, BlueBubbles, notifications, the badge or the red number on Settings, TestFlight, reply suggestions, dictation or his word list, Asistentas or the Action Button, reels, polls, groups, Lists, docker compose, the MacBook Air, or messages not arriving, a person shown twice, unread counts — even without saying 'Inbox'. Not for iCloud mail (icloud-mail-rules), the training dashboard (simas-fit-update) or RAI Academy."
+description: "Simas's own messaging app 'Inbox' (repo Simanauskas/inbox, inbox.simas.fit, TestFlight iPhone app, Matrix server matrix.simas.fit on his VPS 'sky'): one thread per person across WhatsApp, Telegram, Messenger, Instagram, iMessage and SMS via Synapse, mautrix bridges, BlueBubbles and Sygnal push, plus Claude reply suggestions, voice-note transcripts, dictation and the the Donna assistant front end. Use whenever he mentions Inbox, sky, merging chats, which app a reply goes out on, bridge logins, missing chats or history, the Facebook import, BlueBubbles, notifications, the badge or the red number on Settings, TestFlight, reply suggestions, dictation or his word list, Donna’s voice mode or the Action Button (details: donna skill), reels, polls, groups, Lists, docker compose, the MacBook Air, or messages not arriving, a person shown twice, unread counts — even without saying 'Inbox'. Not for iCloud mail (icloud-mail-rules), the training dashboard (simas-fit-update) or RAI Academy."
 ---
 
 # Inbox — one thread per person across all his messaging apps
@@ -44,7 +44,7 @@ web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ W
                                ├─▶ Sygnal ─▶ web push (Mac, browsers) + APNs (iPhone app)
                                └── services as @s: suggest (+ollama), transcribe (Whisper: voice notes + dictation),
                                    readsync, contacts, people, reels, health, fbimport (one-off import)
-Asistentas (voice assistant) = separate service /root/assistant → https://assistant.simas.fit (not in this repo)
+Donna (assistant; own skill **donna**) = separate service /root/assistant → https://assistant.simas.fit (not in this repo)
 ```
 
 - **No backend of its own for chat**: the app is a thin Matrix client (`app/src/matrix.js`); rooms are
@@ -130,22 +130,12 @@ Asistentas (voice assistant) = separate service /root/assistant → https://assi
   rewrite (local models write poor Lithuanian and sky has no GPU); no fine-tuning. Details in ai.md.
 - Local ollama models unload quickly (only fallbacks now), leaving ~7 GB free for Whisper.
 
-## Voice assistant — Asistentas (from 29 Nov; voice mode in Inbox 1 Dec)
+## Donna — the personal assistant (own skill: **donna**)
 
-- Separate service and repo on sky: **`/root/assistant`** (git, not on GitHub), container
-  `assistant-assistant-1` on network `inbox_default`, public **https://assistant.simas.fit** (Inbox
-  tunnel; `cf-tunnel` script manages hostnames). README + docstring at the top of `assistant.py`.
-- Speech-to-text and the spoken reply by OpenAI (Azure Lithuanian voices optional, `TTS=azure`);
-  decisions by OpenAI gpt-5.4-mini (~1.5 s) with Claude as backup. Actions: message through Inbox and
-  Revolut money request (both confirmed first: card Send/Cancel or "taip"/"ne"), Tuya lights, remember
-  (`data/memory.md`), training plan from Simanauskas/dashboard, Google Calendar read + add after
-  confirming (`google-login`). Every request logged in `data/log.jsonl`. Nothing sends money.
-- In Inbox: Action Button / Shortcuts / Siri ("Ask Asistentas" App Intent) or the mic in the Inbox
-  header → `ui/Voice.jsx` (styles `.vm-*`), `assistant.js`; signs in with his Matrix token (server
-  checks whoami = @s). See features.md › Voice mode.
-- Seen in its log (1 Dec, 74 requests, median ~1.4 s): it can't reach the **Pirkiniai** grocery list
-  (groceries bot chat) — it "remembered" the item instead; and one calendar answer listed the same Hyrox
-  session three times (likely the same event in several calendars). Both open.
+Donna (earlier "Asistentas", then "Tony") is a separate service (`/root/assistant`, https://assistant.simas.fit)
+with her own skill **donna** — read that for anything about her. Inbox only hosts her front ends: voice
+mode (`ui/Voice.jsx`, styles `.vm-*` — never `.voice…`), her chat cards (`DonnaMessage` in Thread.jsx),
+the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistant logic out of this repo.
 
 ## People (personal CRM, from 28 Nov)
 
@@ -219,7 +209,6 @@ Asistentas (voice assistant) = separate service /root/assistant → https://assi
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people
   `--backfill`.
-- Asistentas: grocery list (Pirkiniai) access; duplicate calendar events across calendars.
 - Media memory cap (300 MB) is verified in code only — ask him how Activity Monitor looks on the Mac.
 - iMessage has no login-state check (health covers the four bridgev2 bridges only).
 - Not built: GIF/sticker picker, view-once media, starred messages, grouping by learned categories,

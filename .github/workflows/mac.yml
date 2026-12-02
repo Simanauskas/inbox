@@ -1,0 +1,49 @@
+# Builds Inbox for Mac (desktop/: an Electron shell around https://inbox.simas.fit) on a GitHub Mac and
+# publishes it as a GitHub release "mac-v1.0.<run>" with Inbox-mac.zip (Apple silicon).
+# Not signed with a Developer ID yet: ad-hoc signed, so it opens when installed without the browser's
+# quarantine flag (scp/ssh), or after right-click -> Open / xattr -cr.
+name: Mac app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/mac.yml']
+
+concurrency:
+  group: mac-app
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    # Apple-silicon runners were often unavailable (Dec 2026); Intel ones build the arm64 app just as well
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Build Inbox.app (Apple silicon)
+        run: npx electron-builder --mac dir --arm64 --publish never
+      - name: Sign ad-hoc and zip
+        run: |
+          APP=dist/mac-arm64/Inbox.app
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP" && echo "signature ok"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Inbox-mac.zip
+          ls -la Inbox-mac.zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="mac-v1.0.${{ github.run_number }}"
+          gh release create "$TAG" Inbox-mac.zip --title "Inbox for Mac 1.0.${{ github.run_number }}" \
+            --notes "Built from ${{ github.sha }}. Install: see desktop/README.md" --target "${{ github.sha }}"

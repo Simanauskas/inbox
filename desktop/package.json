@@ -1,0 +1,32 @@
+{
+  "name": "inbox-mac",
+  "productName": "Inbox",
+  "version": "1.0.0",
+  "description": "Inbox for Mac: Simas's chats and Donna, as a Mac app",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dir --arm64"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "fit.simas.inbox.mac",
+    "productName": "Inbox",
+    "files": ["main.js", "preload.js", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Inbox uses the microphone when you talk to Donna and for voice messages.",
+        "LSApplicationCategoryType": "public.app-category.social-networking"
+      }
+    }
+  }
+}

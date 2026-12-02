@@ -3,7 +3,7 @@ import { Client, PEOPLE_TYPE } from './matrix.js'
 import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare, takeAssistantRequest, onAssistantRequest, shareSession } from './native.js'
 import { setSharedDraft } from './shareDraft.js'
 import ShareSheet from './ui/ShareSheet.jsx'
-import { buildModel, suggestions, previewText, autoMerges, applyAutoMerges } from './people.js'
+import { buildModel, suggestions, previewText, autoMerges, applyAutoMerges, mutedRoomIds } from './people.js'
 import { networkInfo } from './networks.js'
 import Login from './ui/Login.jsx'
 import Inbox from './ui/Inbox.jsx'
@@ -22,6 +22,7 @@ import PeoplePage from './ui/People.jsx'
 import Voice from './ui/Voice.jsx'
 import { Icon, Toaster } from './ui/common.jsx'
 import { back, go } from './router.js'
+import { desktop, desktopBadge, desktopNotify, onDesktopAction } from './desktop.js'
 
 // Your phone book: the server puts it (from BlueBubbles on the Mac) in your
 // Matrix media and points to it from account data fit.simas.inbox.contacts.
@@ -227,6 +228,16 @@ function Main({ session, onLogout }) {
     consumePendingOpen()
     // notifications while the app is open but in the background (push covers it when on)
     client.onMessage = (room, ev) => {
+      if (desktop) {
+        if (mutedRoomIds(client.accountData).has(room.id)) return
+        const m = buildModel(client.rooms, client.accountData, client.userId, client.accountData[PEOPLE_TYPE], client.contactIdx)
+        const item = m.items.find((i) => i.rooms.includes(room.id))
+        if (!item) return
+        const net = m.info[room.id]?.network
+        desktopNotify({ id: ev.event_id, title: item.name + (net ? ` · ${networkInfo(net).name}` : ''), body: previewText(ev, client.userId),
+          roomId: room.id, hash: `#/t/${encodeURIComponent(item.key)}`, choices: ev.content?.['fit.simas.donna.choices'] })
+        return
+      }
       if (pushEnabled()) return
       if (document.visibilityState === 'visible' || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
       const m = buildModel(client.rooms, client.accountData, client.userId, client.accountData[PEOPLE_TYPE], client.contactIdx)
@@ -255,6 +266,7 @@ function Main({ session, onLogout }) {
     const nav = navigator
     const p = totalUnread ? nav.setAppBadge?.(totalUnread) : nav.clearAppBadge?.()
     p?.catch?.(() => {})
+    desktopBadge(totalUnread)
   }, [totalUnread])
 
   // Chats the list doesn't show (bridge bot chats, spaces) still count as unread on the
@@ -299,6 +311,13 @@ function Main({ session, onLogout }) {
     return () => off()
   }, [client.synced])
 
+  // Mac app: a notification clicked, replied to inline, or one of Donna's buttons pressed
+  useEffect(() => onDesktopAction((a) => {
+    if (a.hash) openFromNotification(a.hash)
+    if (a.roomId && a.reply) client.send(a.roomId, { msgtype: 'm.text', body: a.reply }).catch(() => {})
+    if (a.roomId && a.choice) client.send(a.roomId, { msgtype: 'm.text', body: a.choice.label.replace(/^„|“$/g, ''), 'fit.simas.donna.choice': a.choice }).catch(() => {})
+  }), [client])
+
   // Voice mode (Donna): from the Action Button (App Intent) or the mic in the Inbox header
   const [voice, setVoice] = useState(false)
   useEffect(() => {
@@ -309,7 +328,8 @@ function Main({ session, onLogout }) {
     let offResume = () => {}
     onResume((active) => { if (active) check() }).then((fn) => { offResume = fn })
     window.addEventListener('inbox-voice', open)
-    return () => { offNative(); offResume(); window.removeEventListener('inbox-voice', open) }
+    const offDesktop = onDesktopAction((a) => { if (a.donna) setVoice(Date.now()) })
+    return () => { offNative(); offResume(); offDesktop(); window.removeEventListener('inbox-voice', open) }
   }, [])
   const voiceLayer = voice ? <Voice key={voice} client={client} onClose={() => setVoice(false)} /> : null
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { haptic, touchUI, isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
+import { sendLatestPhotos, LatestPhotos } from '../donnaPhotos.jsx'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
@@ -397,15 +398,21 @@ export function DonnaMessage({ client, room, c }) {
     if (picked !== null || !room?.id || !ch) return
     setPicked(i)
     const body = ch.label.replace(/^„|“$/g, '')
-    client.send(room.id, { msgtype: 'm.text', body, 'fit.simas.donna.choice': ch }).catch(() => setPicked(null))
+    const photos = ch.app === 'send_photo' ? (card?.cards || []).filter((k) => k.kind === 'photo') : []
+    ;(async () => {
+      // her photo card: this device attaches the newest photos and sends them, then tells her it's done
+      for (const k of photos) await sendLatestPhotos(client, { room: k.room, count: k.count || 1, caption: k.caption || '' })
+      await client.send(room.id, { msgtype: 'm.text', body, 'fit.simas.donna.choice': photos.length ? { ...ch, app_done: true } : ch })
+    })().catch((e) => { setPicked(null); if (photos.length) alert(e.message || 'The photo could not be sent.') })
   }
   return (
     <span className="donna">
       <span className="text">{linkify(text)}</span>
       {card?.cards?.map((k, i) => (
         <span key={i} className="donna-card">
-          <span className="donna-card-who">{k.kind === 'event' ? '📅 ' : '✉️ '}{k.who}{k.kind !== 'event' && k.network ? ` · ${k.network}` : ''}</span>
+          <span className="donna-card-who">{k.kind === 'event' ? '📅 ' : k.kind === 'photo' ? '📷 ' : '✉️ '}{k.who}{k.kind !== 'event' && k.network ? ` · ${k.network}` : ''}</span>
           <span className="donna-card-text">{k.text}</span>
+          {k.kind === 'photo' && picked === null && choices.some((ch) => ch.app === 'send_photo') && <LatestPhotos count={k.count || 1} />}
         </span>
       ))}
       {choices.length > 0 && (

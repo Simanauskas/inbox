@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep, sendAnyway } from '../assistant.js'
 import { haptic } from '../native.js'
+import { sendLatestPhotos, LatestPhotos } from '../donnaPhotos.jsx'
 import { go } from '../router.js'
 import { Icon, NetBadge } from './common.jsx'
 import { networkInfo } from '../networks.js'
@@ -163,6 +164,12 @@ export default function Voice({ client, onClose }) {
       return
     }
     if (!alive.current) return
+    // a spoken "taip" to a photo card: the server asks the app to attach and send the photos now
+    for (const d of r.do || []) {
+      if (d.send_photo) {
+        try { await sendLatestPhotos(client, d.send_photo) } catch (e) { setErr(e.message || 'The photo could not be sent.') }
+      }
+    }
     // a spoken "taip" to a card answers that card: keep showing it, now as sent
     const before = prev || turnRef.current
     const answered = !r.cards?.length && !!before?.confirm // this reply answered the card on screen
@@ -201,7 +208,13 @@ export default function Voice({ client, onClose }) {
     stopAll()
     haptic(yes ? 'medium' : 'light')
     setTurn({ ...t, confirm: '' })
-    run(confirmAction(client, t.confirm, yes), { ...t, heard: '' })
+    const photos = yes ? (t.cards || []).filter((c) => c.kind === 'photo') : []
+    run(photos.length ? sendPhotos(photos).then(() => confirmAction(client, t.confirm, true, true)) : confirmAction(client, t.confirm, yes), { ...t, heard: '' })
+  }
+
+  // her photo card: the app attaches the newest photos from the gallery and sends them itself
+  async function sendPhotos(cards) {
+    for (const c of cards) await sendLatestPhotos(client, { room: c.room, count: c.count || 1, caption: c.caption || '' })
   }
 
   // A/B/C: send as it is, another wording, change it, cancel — or one of her suggested next steps
@@ -210,7 +223,8 @@ export default function Voice({ client, onClose }) {
     stopAll()
     haptic(ch.primary ? 'medium' : 'light')
     setTurn({ ...t, confirm: '', choices: [] })
-    run(chooseAction(client, ch), { ...t, heard: '' })
+    const photos = ch.app === 'send_photo' ? (t.cards || []).filter((c) => c.kind === 'photo') : []
+    run(photos.length ? sendPhotos(photos).then(() => chooseAction(client, { ...ch, app_done: true })) : chooseAction(client, ch), { ...t, heard: '' })
   }
 
   function sendTyped(e) {
@@ -267,6 +281,7 @@ export default function Voice({ client, onClose }) {
                 {!event && <NetBadge net={net} label />}
               </div>
               <p className="vm-card-text">{c.text}</p>
+              {c.kind === 'photo' && !done && !turn.cancelled && <LatestPhotos count={c.count || 1} className="vm-photos" />}
               {turn.confirm && turn.choices?.length ? null : turn.confirm ? (
                 <div className="vm-card-actions">
                   <button className="vm-btn" onClick={() => decide(false)}>Cancel</button>

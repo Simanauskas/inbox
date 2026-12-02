@@ -855,3 +855,9 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .mac-app .row:hover, .mac-app .icon-btn:hover, .mac-app .actions button:hover, .mac-app .channel:hover, .mac-app .menu button:hover, .mac-app .empty-toggle:hover { background: var(--surface-2); }
 .mac-app button, .mac-app a, .mac-app [role="button"] { cursor: pointer; }
 .mac-app .bubble, .mac-app .timeline .msg, .mac-app .timeline .msg * { -webkit-user-select: text; user-select: text; }
+
+/* Donna's photo card: the newest photos that would be sent */
+.donna-photos { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.donna-photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.vm-photos { margin: 4px 0 8px; }
+.vm-photos img { width: 96px; height: 96px; }

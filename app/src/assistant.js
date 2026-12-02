@@ -22,8 +22,8 @@ export function ask(client, input) {
   return post(client, '/ask', input, input.type || 'audio/mp4')
 }
 
-export function confirm(client, id, yes) {
-  return post(client, '/confirm', JSON.stringify({ id, yes }), 'application/json')
+export function confirm(client, id, yes, appDone = false) {
+  return post(client, '/confirm', JSON.stringify({ id, yes, app_done: appDone }), 'application/json')
 }
 
 // A tapped choice (send / another wording / cancel / a suggested next step)

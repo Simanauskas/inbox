@@ -19,7 +19,8 @@ env:
 
 jobs:
   testflight:
-    runs-on: macos-latest
+    # Apple-silicon runners (macos-latest) were often unavailable (Dec 2026: jobs never picked up); Intel ones have separate capacity
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

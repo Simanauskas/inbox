@@ -22,7 +22,19 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "manageLimitedPhotos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeAssistantRequest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSession", returnType: CAPPluginReturnPromise),
     ]
+
+    // The Matrix sign-in, kept in the Keychain so a reply typed on a notification can be sent
+    // without opening the app. Empty token = signed out (removed).
+    @objc func setSession(_ call: CAPPluginCall) {
+        if let token = call.getString("token"), !token.isEmpty, let base = call.getString("baseUrl") {
+            InboxSession.save(["baseUrl": base, "token": token, "userId": call.getString("userId") ?? ""])
+        } else {
+            InboxSession.clear()
+        }
+        call.resolve()
+    }
 
     // "Ask Donna" (AssistantIntent.swift): tell the web app while it runs; when Inbox was
     // closed, the web app asks with takeAssistantRequest once it has loaded.

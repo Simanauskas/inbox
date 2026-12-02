@@ -14,6 +14,29 @@ from aioapns.common import PushType
 from sygnal.apnspushkin import ApnsPushkin
 
 MAX = 1000
+DONNA = "@donna:"  # the assistant: her cards get A/B/C buttons on the iPhone (NotificationActions.swift)
+
+
+def donna_extras(n, body):
+    """For Donna's messages with a card: the notification category (how many other wordings → which
+    buttons), the choices the buttons stand for, and a body that spells out A / B / C."""
+    c = n.content or {}
+    choices = c.get("fit.simas.donna.choices") or []
+    card = c.get("fit.simas.donna.card") or {}
+    if not (n.sender or "").startswith(DONNA) or not card.get("confirm") or not choices:
+        return "inbox-msg", None, body
+    variants = [ch for ch in choices if "variant" in ch][:2]
+    question = (c.get("body") or "").split("\n\n")[0]
+    cards = card.get("cards") or []
+    lines = [question]
+    if cards:
+        k = cards[0]
+        lines.append(("📅 " if k.get("kind") == "event" else "✉️ ") + (k.get("who") or "") + (f" · {k.get('network')}" if k.get("kind") != "event" and k.get("network") else ""))
+        lines.append(("A: " if variants else "") + (k.get("text") or ""))
+    for i, v in enumerate(variants):
+        lines.append("ABC"[i + 1] + ": " + (v.get("label") or "").strip("„“"))
+    keep = [{k: ch[k] for k in ("label", "reply", "confirm", "variant", "yes", "primary") if k in ch} for ch in choices]
+    return f"donna-card-{len(variants)}", keep, "\n".join(lines)
 READ_TYPE = "fit.simas.inbox.read"
 
 
@@ -80,8 +103,12 @@ class InboxApnsPushkin(ApnsPushkin):
             # bridged 1:1 chats are named after the person; another name means a group
             group = n.room_name if n.room_name and n.room_name != n.sender_display_name else None
             title = f"{sender} · {group}" if group else sender
+            category, choices, body = donna_extras(n, body)
             payload["aps"]["alert"] = {"title": title[:MAX], "body": body[:MAX]}
             payload["aps"]["sound"] = "default"
+            payload["aps"]["category"] = category  # reply on the notification (+ Donna's A/B/C)
+            if choices:
+                payload["donna_choices"] = choices
             if n.room_id:
                 payload["aps"]["thread-id"] = n.room_id  # groups a chat's notifications
                 payload["room_id"] = n.room_id

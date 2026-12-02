@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback } from 'react'
 import { Client, PEOPLE_TYPE } from './matrix.js'
-import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare, takeAssistantRequest, onAssistantRequest } from './native.js'
+import { lockEnabled, unlock, onResume, isNative, startNativePush, clearNativeNotifications, tapToDismissKeyboard, buttonHaptics, takePendingShare, takeAssistantRequest, onAssistantRequest, shareSession } from './native.js'
 import { setSharedDraft } from './shareDraft.js'
 import ShareSheet from './ui/ShareSheet.jsx'
 import { buildModel, suggestions, previewText, autoMerges, applyAutoMerges } from './people.js'
@@ -91,7 +91,7 @@ export default function App() {
   }
   return (
     <FaceIdLock>
-      <Main key={session.accessToken} session={session} onLogout={() => { try { localStorage.removeItem(SESSION_KEY) } catch {} saveSessionForWorker(null); idbDel('contacts'); setSession(null) }} />
+      <Main key={session.accessToken} session={session} onLogout={() => { try { localStorage.removeItem(SESSION_KEY) } catch {} saveSessionForWorker(null); shareSession(null); idbDel('contacts'); setSession(null) }} />
     </FaceIdLock>
   )
 }
@@ -214,6 +214,7 @@ function Main({ session, onLogout }) {
     // push: let the service worker see the session, keep the subscription fresh,
     // clear notifications for what you've read, and open the chat a notification was for
     saveSessionForWorker(session)
+    shareSession(session) // iPhone: reply from a notification
     syncPush(client)
     client.onRead = (roomId) => { closeNotifications([roomId]); clearNativeNotifications([roomId]) }
     // iPhone app: notifications through Apple (asks once), tap one to open the chat

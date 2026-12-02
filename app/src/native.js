@@ -237,6 +237,13 @@ export async function takePendingShare() {
   return { conversation: share.conversation || null, files, text: texts.join('\n') }
 }
 
+// The sign-in, handed to the iPhone app's Keychain so a reply typed on a notification can be sent
+// without opening Inbox. null = signed out. Old builds don't have it: no-op.
+export function shareSession(s) {
+  if (!InboxShare) return
+  InboxShare.setSession(s ? { baseUrl: s.baseUrl, token: s.accessToken, userId: s.userId } : { token: '' }).catch(() => {})
+}
+
 // "Ask Donna" (Action Button / Shortcuts / Siri): the App Intent leaves a request in the
 // App Group and also fires an event while Inbox runs. Old app builds don't have it: no-ops.
 export async function takeAssistantRequest() {

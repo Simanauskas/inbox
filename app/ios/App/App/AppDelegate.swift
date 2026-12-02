@@ -8,7 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Reply from the notification (and Donna's A/B/C) works even when iOS starts Inbox in the background for it.
+        NotificationActions.registerCategories()
+        NotificationActions.install()
         return true
     }
 

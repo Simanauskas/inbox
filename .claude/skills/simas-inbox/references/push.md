@@ -73,3 +73,14 @@ pointers on and restarts Synapse.
 - `events_only: true` stops count-only pushes. Alerts from the server carry a placeholder event_id so
   web push delivers them.
 - iPhone web push works only for Home Screen web apps (iOS 16.4+) — superseded by the native app.
+
+## Reply from the notification (iPhone, Dec 2026)
+
+- Every alert carries `aps.category`: `inbox-msg` (a "Atsakyti" text box) or, for Donna's cards,
+  `donna-card-<n>` (n = 0–2 other wordings → buttons A · Siųsti / B / C / Atšaukti + "Atsakyti Donnai") with
+  `donna_choices` in the payload (`donna_extras` in inbox_apns.py; the body spells out A/B/C).
+- `NotificationActions.swift` registers the categories at launch and sits in front of Capacitor's notification
+  handler (re-installed after the bridge loads); a reply or choice is sent straight to Synapse with the sign-in
+  the web app hands over (`shareSession` → plugin `setSession` → Keychain, AfterFirstUnlock), then the notified
+  message is marked read. Other taps go on to Capacitor as before.
+- Mac (Safari Dock web app): web push in Safari has no action buttons or reply box — not possible there.

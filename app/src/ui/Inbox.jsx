@@ -214,7 +214,7 @@ function Row({ client, i, selected }) {
         <button className="swipe-btn more" onClick={toggleRead}><Icon name={unreadNow ? 'check' : 'dot'} size={20} />{unreadNow ? 'Read' : 'Unread'}</button>
         <button className="swipe-btn archive" onClick={archive}><Icon name="archive" size={20} />{i.archived ? 'Unarchive' : 'Archive'}</button>
       </div>
-      <div className="swipe-front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: t.current ? 'none' : 'transform 0.2s ease-out' }}
+      <div className="swipe-front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: t.current || wheel.current.timer ? 'none' : 'transform 0.2s ease-out' }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClickCapture={(e) => { if (open) { e.stopPropagation(); e.preventDefault(); close() } }}>
       <button className={`row ${selected === i.key ? 'selected' : ''}`} onClick={() => go('t', i.key)}>
         <Avatar client={client} mxc={i.avatarUrl} name={i.name} />

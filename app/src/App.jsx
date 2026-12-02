@@ -313,6 +313,20 @@ function Main({ session, onLogout }) {
   }, [])
   const voiceLayer = voice ? <Voice key={voice} client={client} onClose={() => setVoice(false)} /> : null
 
+  // the chat list's width on wide screens: drag the line between the list and the chat (double-click: back to normal)
+  const [listWidth, setListWidthState] = useState(() => { try { return Math.min(700, Math.max(280, +localStorage.getItem('inbox.listWidth') || 380)) } catch { return 380 } })
+  const setListWidth = (w) => { setListWidthState(w); try { localStorage.setItem('inbox.listWidth', String(w)) } catch {} }
+  const startResize = (e) => {
+    e.preventDefault()
+    const x0 = e.clientX
+    const w0 = listWidth
+    document.body.classList.add('resizing')
+    const move = (ev) => setListWidth(Math.min(Math.max(280, w0 + ev.clientX - x0), Math.min(700, window.innerWidth - 360)))
+    const up = () => { document.body.classList.remove('resizing'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   const ctx = { client, model, sugg, crm, findItem, wide, route, version, onLogout }
   const pageFor = (r, c = ctx) => {
     const it = r.arg ? findItem(r.arg) : null
@@ -340,7 +354,9 @@ function Main({ session, onLogout }) {
     return (
       <div className="app split">
         {updateBar}{shareSheet}{voiceLayer}<Toaster />
-        <aside className="list-pane"><Inbox ctx={ctx} selected={item?.key} /></aside>
+        <aside className="list-pane" style={{ width: listWidth }}><Inbox ctx={ctx} selected={item?.key} /></aside>
+        <div className="pane-divider" role="separator" aria-orientation="vertical" aria-label="Drag to resize the chat list"
+          onPointerDown={startResize} onDoubleClick={() => setListWidth(380)} />
         <main className="detail-pane">{page || <div className="empty-pane"><p>Pick a conversation</p></div>}</main>
       </div>
     )

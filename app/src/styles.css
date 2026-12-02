@@ -51,7 +51,12 @@ a { color: var(--accent); }
 /* layout */
 .app { height: 100%; display: flex; }
 .app > .page { flex: 1; }
-.split .list-pane { width: 380px; border-right: 1px solid var(--line); display: flex; }
+.split .list-pane { width: 380px; display: flex; flex: none; }
+/* the line between the chat list and the chat: drag to resize */
+.pane-divider { flex: none; width: 7px; margin: 0 -3px; position: relative; z-index: 5; cursor: col-resize; touch-action: none; }
+.pane-divider::before { content: ''; position: absolute; inset: 0 3px; background: var(--line); transition: background .15s; }
+.pane-divider:hover::before, body.resizing .pane-divider::before { background: var(--accent); inset: 0 2px; }
+body.resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 .split .list-pane > .page { flex: 1; }
 .split .detail-pane { flex: 1; display: flex; min-width: 0; }
 .split .detail-pane > .page { flex: 1; }
@@ -845,3 +850,8 @@ body.swiping .base-layer { filter: brightness(0.85); }
   background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 17px; line-height: 1.25; box-shadow: var(--shadow); }
 .vm-choice.variant { font-weight: 500; }
 .vm-choice.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+
+/* the iPhone app on a Mac: mouse and trackpad — hover looks like the Mac web app, pointer cursors */
+.mac-app .row:hover, .mac-app .icon-btn:hover, .mac-app .actions button:hover, .mac-app .channel:hover, .mac-app .menu button:hover, .mac-app .empty-toggle:hover { background: var(--surface-2); }
+.mac-app button, .mac-app a, .mac-app [role="button"] { cursor: pointer; }
+.mac-app .bubble, .mac-app .timeline .msg, .mac-app .timeline .msg * { -webkit-user-select: text; user-select: text; }

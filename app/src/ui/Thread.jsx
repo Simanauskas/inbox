@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { haptic, isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
+import { haptic, touchUI, isNative, pickPhotos, openExternal, donateConversation, recentPhotos, cachedRecentPhotos, exportPhotos, manageLimitedPhotos, openAppSettings, pickDocuments } from '../native.js'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
@@ -754,7 +754,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
   }
   const fileInput = useRef(null)
   const cameraInput = useRef(null)
-  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+  const touch = touchUI()
   const typingAt = useRef(0)
   const area = useRef(null)
   const net = model.info[target]?.network
@@ -1072,7 +1072,7 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
               // ↑ in an empty box: edit your last message (like Slack / Telegram desktop)
               if (e.key === 'ArrowUp' && !text && !pending.length && !editing) { const en = lastEditable(); if (en) { e.preventDefault(); onEdit(en) } return }
               if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return }
-              if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); send() }
+              if (e.key === 'Enter' && !e.shiftKey && !touchUI()) { e.preventDefault(); send() }
             }}
           />
           {text.trim() || pending.length || !canRecord

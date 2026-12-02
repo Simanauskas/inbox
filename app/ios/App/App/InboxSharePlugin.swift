@@ -23,7 +23,13 @@ public class InboxSharePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeAssistantRequest", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSession", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "isMacApp", returnType: CAPPluginReturnPromise),
     ]
+
+    // Running on a Mac (Apple silicon) rather than an iPhone/iPad: the web app switches to mouse/trackpad ways.
+    @objc func isMacApp(_ call: CAPPluginCall) {
+        call.resolve(["mac": ProcessInfo.processInfo.isiOSAppOnMac])
+    }
 
     // The Matrix sign-in, kept in the Keychain so a reply typed on a notification can be sent
     // without opening the app. Empty token = signed out (removed).

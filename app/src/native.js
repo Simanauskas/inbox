@@ -171,6 +171,20 @@ export async function clearNativeNotifications(roomIds) {
   } catch {}
 }
 
+// --- The iPhone app running on a Mac (Apple silicon): mouse and trackpad, not touch ---
+// The native side scales the page back up (macOS draws iPad apps at 77 %); here the html gets
+// class "mac-app" so hover looks and keyboard behaviour are the Mac ones.
+export async function markMacApp() {
+  if (!isNative) return false
+  try {
+    const { mac } = await registerPlugin('InboxShare').isMacApp()
+    if (mac) document.documentElement.classList.add('mac-app')
+    return !!mac
+  } catch { return false }
+}
+// a finger, not a mouse: phones and iPads, but not the app on a Mac
+export const touchUI = () => typeof window !== 'undefined' && !document.documentElement.classList.contains('mac-app') && !!window.matchMedia?.('(pointer: coarse)').matches
+
 // --- Haptics (iPhone app): a light tap for every button, firmer for press-and-hold ---
 let hapticsMod = null
 export function haptic(kind = 'light') {
@@ -198,7 +212,7 @@ export function buttonHaptics() {
 // "Done" button above it). Not inside the chat's message box area, where buttons like
 // send must keep the keyboard up.
 export function tapToDismissKeyboard() {
-  if (typeof window === 'undefined' || !matchMedia('(pointer: coarse)').matches) return () => {}
+  if (typeof window === 'undefined' || !touchUI()) return () => {}
   const field = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
   const on = (e) => {
     const a = document.activeElement

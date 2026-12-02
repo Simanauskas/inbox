@@ -24,6 +24,8 @@ import { Icon, Toaster } from './ui/common.jsx'
 import { back, go } from './router.js'
 import { desktop, desktopBadge, desktopNotify, onDesktopAction } from './desktop.js'
 
+const desktopQueue = [] // Mac app: messages from one sync, notified together
+
 // Your phone book: the server puts it (from BlueBubbles on the Mac) in your
 // Matrix media and points to it from account data fit.simas.inbox.contacts.
 // Kept on the device so names are right straight away.
@@ -229,13 +231,28 @@ function Main({ session, onLogout }) {
     // notifications while the app is open but in the background (push covers it when on)
     client.onMessage = (room, ev) => {
       if (desktop) {
-        if (mutedRoomIds(client.accountData).has(room.id)) return
-        const m = buildModel(client.rooms, client.accountData, client.userId, client.accountData[PEOPLE_TYPE], client.contactIdx)
-        const item = m.items.find((i) => i.rooms.includes(room.id))
-        if (!item) return
-        const net = m.info[room.id]?.network
-        desktopNotify({ id: ev.event_id, title: item.name + (net ? ` · ${networkInfo(net).name}` : ''), body: previewText(ev, client.userId),
-          roomId: room.id, hash: `#/t/${encodeURIComponent(item.key)}`, choices: ev.content?.['fit.simas.donna.choices'] })
+        // Mac app: only what the server's notification rules count (muted chats, quiet groups, bots and
+        // his own messages stay silent), only fresh messages (not a catch-up after sleep or the first
+        // sync), and a burst becomes one summary instead of a flood
+        if (Date.now() - (ev.origin_server_ts || 0) > 120_000) return
+        desktopQueue.push({ room, ev })
+        clearTimeout(desktopQueue.timer)
+        desktopQueue.timer = setTimeout(() => {
+          const batch = desktopQueue.splice(0).filter(({ room: r }) => (client.rooms[r.id]?.notificationCount || 0) > 0 && !mutedRoomIds(client.accountData).has(r.id))
+          if (!batch.length) return
+          const m = buildModel(client.rooms, client.accountData, client.userId, client.accountData[PEOPLE_TYPE], client.contactIdx)
+          const shown = batch.map(({ room: r, ev: e }) => ({ e, r, item: m.items.find((i) => i.rooms.includes(r.id) && !i.archived) })).filter((x) => x.item)
+          if (shown.length > 3) {
+            const names = [...new Set(shown.map((x) => x.item.name))]
+            desktopNotify({ id: 'burst-' + Date.now(), title: `${shown.length} new messages`, body: names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '') })
+            return
+          }
+          for (const { e, r, item } of shown) {
+            const net = m.info[r.id]?.network
+            desktopNotify({ id: e.event_id, title: item.name + (net ? ` · ${networkInfo(net).name}` : ''), body: previewText(e, client.userId),
+              roomId: r.id, hash: `#/t/${encodeURIComponent(item.key)}`, choices: e.content?.['fit.simas.donna.choices'] })
+          }
+        }, 400)
         return
       }
       if (pushEnabled()) return

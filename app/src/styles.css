@@ -861,3 +861,33 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .donna-photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
 .vm-photos { margin: 4px 0 8px; }
 .vm-photos img { width: 96px; height: 96px; }
+
+/* Inbox header: one chip row + a Filter menu (app, History, Archived) */
+.inbox-tools { position: relative; z-index: 20; }
+.chips-gap { flex: 1; min-width: 4px; }
+.chip svg { flex: none; }
+.chip.on svg { color: inherit; }
+.filter-chip { gap: 5px; position: relative; color: var(--text); }
+.filter-chip .net { height: 18px; min-width: 24px; font-size: 10px; }
+.filter-chip.open svg:last-child { transform: rotate(180deg); }
+.filter-dot { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+.filter-scrim { position: fixed; inset: 0; z-index: 30; }
+.filter-menu { position: absolute; right: 12px; top: calc(100% - 2px); z-index: 31; width: min(300px, calc(100vw - 24px)); padding: 8px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); animation: filter-in .14s ease-out; }
+@keyframes filter-in { from { opacity: 0; transform: translateY(-4px); } }
+.filter-menu-h { font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 8px 4px; }
+.filter-nets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.filter-net, .filter-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 9px; font-size: 14px; text-align: left; color: var(--text); }
+.filter-net .net { height: 20px; min-width: 28px; font-size: 10px; flex: none; }
+.filter-net span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-net:hover, .filter-row:hover { background: var(--surface-2); }
+.filter-net.on, .filter-row.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.filter-row svg { color: var(--muted); }
+.filter-row .chip-n { margin-left: auto; }
+.filter-row.clear { color: var(--accent); justify-content: center; margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; }
+@media (max-width: 430px) { .inbox .topbar-right { gap: 0; } .inbox .topbar-right .icon-btn { width: 35px; } }
+
+/* ⌘1…⌘9 on Donna's choices: shown only with a mouse/trackpad (Mac app, browser) */
+.donna-kbd { display: none; margin-left: auto; padding: 1px 6px; border-radius: 6px; font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent); opacity: .7; flex: none; }
+@media (hover: hover) and (pointer: fine) { .donna-kbd { display: inline-block; } }

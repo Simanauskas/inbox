@@ -10,7 +10,9 @@ import { settingsAlerts } from './Settings.jsx'
 export default function Inbox({ ctx, selected }) {
   const { client, model, sugg } = ctx
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState('all') // all | unread | groups | history | archived
+  const [net, setNet] = useState(null) // one app only (from the Filter menu); works together with the chips
+  const [menu, setMenu] = useState(false)
   const [showEmpty, setShowEmpty] = useState(false)
 
   // SMS chats are under the iM filter, so the filter row stays on one line
@@ -27,16 +29,16 @@ export default function Inbox({ ctx, selected }) {
       if (filter === 'history') { if (!i.history) return false } else if (i.history && !nq) return false
       if (filter === 'unread' && !i.unread && !i.mutedUnread && !i.markedUnread) return false
       if (filter === 'groups' && i.kind !== 'group') return false
-      if (!['all', 'unread', 'groups', 'archived', 'history'].includes(filter) && !i.networks.includes(filter) && !(filter === 'imessage' && i.networks.includes('sms'))) return false
+      if (net && !i.networks.includes(net) && !(net === 'imessage' && i.networks.includes('sms'))) return false
       return !nq || normName(i.name).includes(nq)
     })
-  }, [model, q, filter])
+  }, [model, q, filter, net])
   // Bridges create a room for every contact/thread they find, even with no
   // messages (e.g. encrypted Messenger chats without restored history). Keep
   // those out of the way until something is said in them.
   const active = items.filter((i) => i.lastEvent || i.typing || i.unread > 0 || i.mutedUnread > 0)
-  const filtered = q || filter !== 'all'
-  const home = () => { setQ(''); setFilter('all'); setShowEmpty(false); document.querySelector('.inbox .list')?.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const filtered = q || filter !== 'all' || net
+  const home = () => { setQ(''); setFilter('all'); setNet(null); setMenu(false); setShowEmpty(false); document.querySelector('.inbox .list')?.scrollTo({ top: 0, behavior: 'smooth' }) }
   const empty = items.filter((i) => !i.lastEvent && !i.typing && !i.unread && !i.mutedUnread) // unread chats always stay visible
 
   return (
@@ -45,6 +47,7 @@ export default function Inbox({ ctx, selected }) {
         right={<>
           <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('inbox-voice'))} aria-label="Ask Donna" title="Ask Donna"><Icon name="mic" /></button>
           <button className="icon-btn" onClick={() => go('search')} aria-label="Search messages" title="Search in messages"><Icon name="search" /></button>
+          <button className="icon-btn" onClick={() => go('people')} aria-label="People" title="People"><Icon name="people" /></button>
           {/* things in Settings that need him (Claude sign-in, a logged-out bridge): a red number, like an app badge */}
           {(() => {
             const fix = settingsAlerts(client)
@@ -59,14 +62,14 @@ export default function Inbox({ ctx, selected }) {
         <div className="inbox-head">
           <button className="title-btn" onClick={home} aria-label="Inbox: back to all chats"><h1>Inbox</h1></button>
           <div className="search-wrap">
-            <input className="search" placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
+            <input className="search" placeholder="Find…" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
             {filtered && <button className="search-clear" onClick={home} aria-label="Clear search and show all chats"><Icon name="close" size={16} /></button>}
           </div>
         </div>
       </TopBar>
       <StatusLine client={client} />
       <div className="inbox-tools">
-        {/* two rows so everything fits: what to show, then which app */}
+        {/* one row: what to show, then a Filter menu for the app (and History / Archived) */}
         <div className="chips">
           {['all', 'unread', 'groups'].map((f) => (
             <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)} aria-pressed={filter === f}>
@@ -74,26 +77,52 @@ export default function Inbox({ ctx, selected }) {
             </button>
           ))}
           <button className="chip" onClick={() => go('lists')}>Lists{listCount ? <span className="chip-n">{listCount}</span> : null}</button>
-          <button className="chip" onClick={() => go('people')}>People</button>
-          {historyCount > 0 && (
-            <button className={`chip ${filter === 'history' ? 'on' : ''}`} onClick={() => setFilter(filter === 'history' ? 'all' : 'history')} aria-pressed={filter === 'history'}>
-              History<span className="chip-n">{historyCount}</span>
+          {(filter === 'history' || filter === 'archived') && (
+            <button className="chip on" onClick={() => setFilter('all')} aria-label={`Showing ${filter}; tap to go back to all chats`}>
+              {filter === 'history' ? 'History' : 'Archived'}<Icon name="close" size={13} />
             </button>
           )}
-          {archivedCount > 0 && (
-            <button className={`chip ${filter === 'archived' ? 'on' : ''}`} onClick={() => setFilter(filter === 'archived' ? 'all' : 'archived')} aria-pressed={filter === 'archived'}>
-              Archived{archivedUnread > 0 ? <span className="chip-n unread">{archivedUnread}</span> : <span className="chip-n">{archivedCount}</span>}
-            </button>
-          )}
+          <span className="chips-gap" />
+          <button className={`chip filter-chip ${net ? 'on' : ''} ${menu ? 'open' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu"
+            aria-label={net ? `Filter: ${networkInfo(net).name} only` : 'Filter by app'}>
+            {net ? <NetBadge net={net} /> : <><Icon name="filter" size={15} /><span>Filter</span></>}
+            <Icon name="chevron" size={13} />
+            {archivedUnread > 0 && !net && <span className="filter-dot" aria-label={`${archivedUnread} unread in Archived`} />}
+          </button>
         </div>
-        {nets.length > 1 && (
-          <div className="chips nets-row">
-            {nets.map((f) => (
-              <button key={f} className={`chip netchip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f ? 'all' : f)} aria-pressed={filter === f}>
-                <NetBadge net={f} />
-              </button>
-            ))}
-          </div>
+        {menu && (
+          <>
+            <div className="filter-scrim" onClick={() => setMenu(false)} />
+            <div className="filter-menu" role="menu">
+              {nets.length > 1 && (
+                <>
+                  <div className="filter-menu-h">App</div>
+                  <div className="filter-nets">
+                    {nets.map((f) => (
+                      <button key={f} role="menuitemradio" aria-checked={net === f} className={`filter-net ${net === f ? 'on' : ''}`}
+                        onClick={() => { setNet(net === f ? null : f); setMenu(false) }}>
+                        <NetBadge net={f} /><span>{networkInfo(f).name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {(historyCount > 0 || archivedCount > 0) && <div className="filter-menu-h">Also</div>}
+              {historyCount > 0 && (
+                <button role="menuitemradio" aria-checked={filter === 'history'} className={`filter-row ${filter === 'history' ? 'on' : ''}`}
+                  onClick={() => { setFilter(filter === 'history' ? 'all' : 'history'); setMenu(false) }}>
+                  <Icon name="timer" size={18} /> History <span className="chip-n">{historyCount}</span>
+                </button>
+              )}
+              {archivedCount > 0 && (
+                <button role="menuitemradio" aria-checked={filter === 'archived'} className={`filter-row ${filter === 'archived' ? 'on' : ''}`}
+                  onClick={() => { setFilter(filter === 'archived' ? 'all' : 'archived'); setMenu(false) }}>
+                  <Icon name="archive" size={18} /> Archived {archivedUnread > 0 ? <span className="chip-n unread">{archivedUnread}</span> : <span className="chip-n">{archivedCount}</span>}
+                </button>
+              )}
+              {net && <button className="filter-row clear" onClick={() => { setNet(null); setMenu(false) }}>Show all apps</button>}
+            </div>
+          </>
         )}
       </div>
       {sugg.length > 0 && (
@@ -216,7 +245,7 @@ function Row({ client, i, selected }) {
       </div>
       <div className="swipe-front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: t.current || wheel.current.timer ? 'none' : 'transform 0.2s ease-out' }}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onClickCapture={(e) => { if (open) { e.stopPropagation(); e.preventDefault(); close() } }}>
-      <button className={`row ${selected === i.key ? 'selected' : ''}`} onClick={() => go('t', i.key)}>
+      <button className={`row ${selected === i.key ? 'selected' : ''}`} onClick={() => go('t', i.key)} style={{ '--net': networkInfo(i.networks[0]).color }}>
         <Avatar client={client} mxc={i.avatarUrl} name={i.name} />
         <div className="row-main">
           <div className="row-top">

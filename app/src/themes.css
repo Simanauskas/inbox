@@ -1,0 +1,126 @@
+/* Themes (Settings → Look). <html data-theme="terminal|brutalist|editor">; none = Classic.
+   html[data-theme] outranks :root, so these colours win over the light/dark ones in styles.css. */
+
+/* ---------- Settings → Look picker ---------- */
+.theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.theme-opt { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: var(--radius); background: var(--surface); border: 2px solid transparent; text-align: left; box-shadow: var(--shadow); }
+.theme-opt.on { border-color: var(--accent); }
+.theme-preview { display: flex; flex-direction: column; gap: 6px; height: 64px; padding: 8px; border-radius: 6px; border: 2px solid transparent; overflow: hidden; }
+.tp-row { display: flex; align-items: center; gap: 6px; padding: 5px; }
+.tp-dot { width: 14px; height: 14px; flex: none; }
+.tp-lines { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.tp-lines b, .tp-lines i { display: block; height: 3px; border-radius: 2px; opacity: .8; }
+.tp-lines i { width: 60%; opacity: .4; }
+.tp-bubble { align-self: flex-end; width: 45%; height: 12px; }
+.theme-name { font-weight: 650; font-size: 14px; margin-top: 3px; }
+.theme-desc { font-size: 12px; color: var(--muted); line-height: 1.3; }
+
+/* ---------- Terminal: monospace, green on black ---------- */
+html[data-theme="terminal"] {
+  color-scheme: dark;
+  --bg: #0a0d0a; --surface: #0f140f; --surface-2: #162016; --text: #c6d4c6; --muted: #63785f; --line: #1f2c1f;
+  --accent: #5cf27a; --accent-text: #0a0d0a; --in-bubble: #0f140f; --out-bubble: #0f2416; --out-text: #a8ffb8;
+  --danger: #ff6b5c; --radius: 3px; --shadow: none;
+}
+html[data-theme="terminal"] body { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; letter-spacing: -0.01em; }
+html[data-theme="terminal"] :is(.chip, .search, .bubble, .avatar, .badge, .icon-btn, .card, .card-list, .send, .donna-choice, .donna-card, .filter-menu, .filter-net, .filter-row, .net, .banner, .compose-row textarea, .primary, .wide-btn) { border-radius: 3px !important; }
+html[data-theme="terminal"] .inbox .topbar h1 { text-transform: lowercase; font-weight: 500; color: var(--accent); font-size: 19px !important; }
+html[data-theme="terminal"] .inbox .topbar h1::before { content: '~/'; color: var(--muted); }
+html[data-theme="terminal"] .inbox .topbar h1::after { content: ''; display: inline-block; width: .55em; height: .95em; margin-left: 3px; vertical-align: -0.1em; background: var(--accent); animation: term-blink 1.1s steps(1) infinite; }
+@keyframes term-blink { 50% { opacity: 0; } }
+html[data-theme="terminal"] .topbar h1 { font-weight: 500; }
+html[data-theme="terminal"] .chip { background: transparent; border-color: transparent; color: var(--muted); text-transform: lowercase; padding-inline: 4px; }
+html[data-theme="terminal"] .chip.on { background: transparent; color: var(--accent); box-shadow: none; border-color: transparent; }
+html[data-theme="terminal"] .chip.on::before { content: '['; }
+html[data-theme="terminal"] .chip.on::after { content: ']'; }
+html[data-theme="terminal"] .filter-chip { border: 1px dashed var(--line); }
+html[data-theme="terminal"] .net { background: transparent !important; color: var(--net); box-shadow: inset 0 0 0 1px var(--net); text-transform: lowercase; }
+html[data-theme="terminal"] .inbox .list > li + li { border-top: 1px dashed var(--line); }
+html[data-theme="terminal"] .row-name { color: #e8f5e8; }
+html[data-theme="terminal"] .avatar { filter: saturate(.55) brightness(.9); }
+html[data-theme="terminal"] .badge { background: transparent; color: #ffb547; box-shadow: inset 0 0 0 1px #ffb547; }
+html[data-theme="terminal"] .bubble { border: 1px solid var(--line); }
+html[data-theme="terminal"] .msg.out .bubble { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+html[data-theme="terminal"] .send { background: var(--accent); color: var(--accent-text); }
+html[data-theme="terminal"] .donna-choice::before { content: '>'; color: var(--muted); }
+html[data-theme="terminal"] .donna-choice.primary { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+html[data-theme="terminal"] .section { color: var(--accent); text-transform: lowercase; letter-spacing: 0; }
+html[data-theme="terminal"] .section::before { content: '# '; color: var(--muted); }
+
+/* ---------- Brutalist: hard edges, thick lines, acid lime ---------- */
+html[data-theme="brutalist"] {
+  color-scheme: light;
+  --bg: #f2f0ea; --surface: #ffffff; --surface-2: #e7e4da; --text: #111111; --muted: #57544c; --line: #111111;
+  --accent: #111111; --accent-text: #d4ff3a; --lime: #d4ff3a; --in-bubble: #ffffff; --out-bubble: #d4ff3a; --out-text: #111111;
+  --radius: 0px; --shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="brutalist"] {
+    color-scheme: dark;
+    --bg: #0b0b0b; --surface: #161616; --surface-2: #222222; --text: #f2f0ea; --muted: #a8a59c; --line: #f2f0ea;
+    --accent: #d4ff3a; --accent-text: #111111; --in-bubble: #161616; --out-bubble: #d4ff3a; --out-text: #111111;
+  }
+}
+html[data-theme="brutalist"] body { font-family: 'Space Grotesk', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+html[data-theme="brutalist"] :is(.chip, .search, .bubble, .avatar, .badge, .icon-btn, .card, .card-list, .send, .donna-choice, .donna-card, .filter-menu, .filter-net, .filter-row, .net, .banner, .compose-row textarea, .primary, .wide-btn, .theme-opt, .theme-preview, .msg .media) { border-radius: 0 !important; }
+html[data-theme="brutalist"] .topbar { border-bottom: 2px solid var(--line); background: var(--bg); }
+html[data-theme="brutalist"] .topbar h1 { text-transform: uppercase; font-weight: 800; letter-spacing: -0.04em; }
+html[data-theme="brutalist"] .icon-btn { color: var(--text); }
+html[data-theme="brutalist"] .search { border: 2px solid var(--line); background: var(--surface); }
+html[data-theme="brutalist"] .chip { border: 2px solid var(--line); background: var(--surface); text-transform: uppercase; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
+html[data-theme="brutalist"] .chip.on { background: var(--text); color: var(--bg); box-shadow: none; }
+html[data-theme="brutalist"] .chip.on .net { box-shadow: 0 0 0 1px var(--bg); }
+html[data-theme="brutalist"] .inbox .list > li { border-bottom: 1px solid var(--line); }
+html[data-theme="brutalist"] .row-name { font-weight: 700; }
+html[data-theme="brutalist"] .row.selected { background: var(--lime, #d4ff3a); color: #111; }
+html[data-theme="brutalist"] .avatar { box-shadow: inset 0 0 0 2px var(--line); outline: 2px solid var(--line); outline-offset: -2px; }
+html[data-theme="brutalist"] .net { background: transparent !important; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); font-weight: 700; }
+html[data-theme="brutalist"] .badge { background: var(--text); color: var(--bg); }
+html[data-theme="brutalist"] .bubble { border: 2px solid var(--line); box-shadow: 3px 3px 0 var(--line); }
+html[data-theme="brutalist"] .msg.notice .bubble { border: 0; box-shadow: none; }
+html[data-theme="brutalist"] .msg.out .bubble a { color: #111; }
+html[data-theme="brutalist"] .send { background: var(--text); color: var(--bg); }
+html[data-theme="brutalist"] .card, html[data-theme="brutalist"] .card-list, html[data-theme="brutalist"] .theme-opt { border: 2px solid var(--line); }
+html[data-theme="brutalist"] .theme-opt.on { box-shadow: 4px 4px 0 var(--line); }
+html[data-theme="brutalist"] .donna-choice { border: 2px solid var(--line); font-weight: 700; }
+html[data-theme="brutalist"] .donna-choice.primary { background: var(--text); color: var(--bg); }
+html[data-theme="brutalist"] .donna-choice.on { outline: 3px solid var(--line); outline-offset: 2px; }
+html[data-theme="brutalist"] .filter-menu { border: 2px solid var(--line); box-shadow: 5px 5px 0 var(--line); }
+html[data-theme="brutalist"] .section { color: var(--text); font-weight: 800; }
+
+/* ---------- Editor: dense dark code-editor look ---------- */
+html[data-theme="editor"] {
+  color-scheme: dark;
+  --bg: #0e0f13; --surface: #15161c; --surface-2: #1c1e26; --text: #c9ccd6; --muted: #6b7080; --line: #23252d;
+  --accent: #8b9cff; --accent-text: #0e0f13; --in-bubble: #17181f; --out-bubble: #252a4a; --out-text: #e3e6ff;
+  --radius: 8px; --shadow: none;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+}
+html[data-theme="editor"] body { font-size: 15px; }
+html[data-theme="editor"] :is(.row-time, .chip, .badge, .net, .donna-kbd, .search, .section, .msg-time, .ticks, .theme-desc) { font-family: var(--mono); }
+html[data-theme="editor"] .topbar { border-bottom: 1px solid var(--line); }
+html[data-theme="editor"] .topbar h1 { font-weight: 600; color: #fff; }
+html[data-theme="editor"] .inbox .topbar h1 { font-size: 20px !important; }
+html[data-theme="editor"] .search { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+html[data-theme="editor"] .chip { background: transparent; border-color: transparent; color: var(--muted); text-transform: lowercase; font-size: 12px; padding-inline: 6px; }
+html[data-theme="editor"] .chip.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); border-color: transparent; box-shadow: none; }
+html[data-theme="editor"] .filter-chip { border: 1px solid var(--line); }
+/* each chat edged in its app's colour instead of the badges */
+html[data-theme="editor"] .inbox .row { border-left: 2px solid var(--net, var(--line)); padding-top: 8px; padding-bottom: 8px; gap: 10px; }
+html[data-theme="editor"] .inbox .row-top .nets { display: none; }
+html[data-theme="editor"] .inbox .avatar { width: 34px !important; height: 34px !important; font-size: 13px !important; border-radius: 8px; }
+html[data-theme="editor"] .row-name { color: #fff; }
+html[data-theme="editor"] .row-time { font-size: 11px; }
+html[data-theme="editor"] .row.selected { background: #16182a; }
+html[data-theme="editor"] .badge { background: transparent; color: var(--accent); font-size: 11px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
+html[data-theme="editor"] .net { border-radius: 4px; }
+html[data-theme="editor"] .bubble { border: 1px solid var(--line); border-radius: 8px !important; }
+html[data-theme="editor"] .msg.out .bubble { border-color: #333a66; }
+html[data-theme="editor"] .send { border-radius: 8px; }
+html[data-theme="editor"] .compose-row textarea { border-radius: 8px; background: var(--surface); }
+html[data-theme="editor"] .donna-choice { border-radius: 6px; border: 1px solid var(--line); }
+html[data-theme="editor"] .donna-choice.primary { border-color: transparent; }
+html[data-theme="editor"] .card, html[data-theme="editor"] .card-list, html[data-theme="editor"] .theme-opt { border: 1px solid var(--line); }
+html[data-theme="editor"] .section { text-transform: lowercase; letter-spacing: 0; font-weight: 500; }
+html[data-theme="editor"] .section::before { content: '// '; }
+html[data-theme="brutalist"] .inbox-tools .chip { padding: 3px 7px; font-size: 11px; }

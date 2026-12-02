@@ -21,7 +21,7 @@ import { CRM_TYPE, DIRECTORY_TYPE, directoryFrom, sameDirectory } from './crm.js
 import PeoplePage from './ui/People.jsx'
 import Voice from './ui/Voice.jsx'
 import { Icon, Toaster } from './ui/common.jsx'
-import { back, go } from './router.js'
+import { back, go, openFresh, takeFresh, setHomeUnder } from './router.js'
 import { desktop, desktopBadge, desktopNotify, onDesktopAction } from './desktop.js'
 
 const desktopQueue = [] // Mac app: messages from one sync, notified together
@@ -72,7 +72,7 @@ function useCrm(client, url) {
 // Open the chat a notification was for (straight into the thread).
 function openFromNotification(hash) {
   idbDel('pendingOpen')
-  if (location.hash !== hash) location.hash = hash
+  openFresh(hash) // swiping back from it goes home, not to the chat that was open before
 }
 
 async function consumePendingOpen() {
@@ -144,9 +144,12 @@ function useHashRoute() {
       const r = parse()
       const st = stack.current
       if (r.view === 'inbox') stack.current = [r]
+      else if (takeFresh()) stack.current = [{ view: 'inbox', arg: null, hash: '', fresh: true }, r] // from a notification
       else if (st.length > 1 && st[st.length - 2].hash === r.hash) st.pop()
       else if (st[st.length - 1]?.hash !== r.hash) st.push(r)
       if (stack.current.length > 6) stack.current.splice(0, stack.current.length - 6)
+      const now = stack.current
+      setHomeUnder(now.length === 2 && !!now[0].fresh)
       setRoute(r)
     }
     window.addEventListener('hashchange', on)

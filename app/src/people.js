@@ -37,6 +37,8 @@ export function isDisplayable(ev) {
   if (ev.type === POLL_START) return !!ev.content?.[POLL_START]
   if (ev.type !== 'm.room.message') return false
   if (isGroupCommand(ev)) return false
+  // a tapped choice on Donna's message: the highlighted button already shows it, no bubble for it
+  if (ev.content?.['fit.simas.donna.choice']) return false
   const rel = ev.content?.['m.relates_to']
   if (rel?.rel_type === 'm.replace') return false
   return !!ev.content?.msgtype
@@ -536,7 +538,9 @@ export function mergedTimeline(item, rooms) {
     const r = rooms[id]
     if (!r) continue
     // removed messages in imported history are duplicates from the import: just hide them
-    const tl = r.timeline.filter((e) => (!e.local || e.status !== 'sent') && !(r.archive && (e.redacted || e.unsigned?.redacted_because)))
+    // a sent message stays shown from this device until the server's copy has arrived (hiding it as
+    // soon as the send returned made it vanish for a moment and come back with the next sync)
+    const tl = r.timeline.filter((e) => !(e.local && e.realId && r.byId[e.realId]) && !(r.archive && (e.redacted || e.unsigned?.redacted_because)))
     if (!r.reachedStart) {
       const oldest = tl.find((e) => !e.local)
       if (oldest) cutoff = Math.max(cutoff, oldest.origin_server_ts)

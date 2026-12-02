@@ -374,7 +374,7 @@ function MessageBody({ client, ev, members, room }) {
     case 'm.location': return <a href={geoLink(c.geo_uri)} target="_blank" rel="noreferrer">📍 {c.body || 'Location'}</a>
     case 'm.emote': return <span className="text"><i>* {c.body}</i></span>
     default: {
-      if (c['fit.simas.donna.card'] || c['fit.simas.donna.options']?.length || c['fit.simas.tony.card'] || c['fit.simas.tony.options']?.length) return <DonnaMessage client={client} room={room} c={c} />
+      if (isDonnaChoices(c)) return <DonnaMessage client={client} room={room} c={c} ev={ev} />
       const text = hasRichFormatting(c) ? <Rich html={c.formatted_body} members={members} /> : <span className="text">{linkify(stripReply(c.body || ''))}</span>
       const url = c.msgtype === 'm.text' || !c.msgtype ? urlsIn(stripReply(c.body || ''))[0] : null
       return url ? <>{text}<LinkCard client={client} content={c} url={url} /></> : text
@@ -385,28 +385,67 @@ function MessageBody({ client, ev, members, room }) {
 // Donna (the assistant, @donna) answers with a card to confirm and/or smart choices (A/B/C): do it, other
 // wordings of the message, change it, cancel — or her suggested next steps. A tap sends the choice as an
 // ordinary message (its label as text, so the chat reads well anywhere) carrying fit.simas.donna.choice,
-// which tells her exactly which choice it was.
-export function DonnaMessage({ client, room, c }) {
-  const [picked, setPicked] = useState(null)
+// which tells her exactly which choice it was. That message itself isn't shown (isDisplayable): the
+// highlighted button says what was picked, found again from the chat after a reload.
+// On a computer, ⌘1…⌘9 (Ctrl on Windows) picks a choice on her newest message.
+const shortcutKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl '
+const isDonnaChoices = (c) => !!(c['fit.simas.donna.card'] || c['fit.simas.donna.options']?.length || c['fit.simas.donna.choices']?.length || c['fit.simas.tony.card'] || c['fit.simas.tony.options']?.length)
+const sameChoice = (a, b) => !!a && !!b && (a.id !== undefined && b.id !== undefined ? a.id === b.id : a.label === b.label && (a.reply ?? '') === (b.reply ?? ''))
+
+// which of this message's choices was already picked (index), and whether a newer Donna message with choices follows it
+function pickState(room, ev, me, choices) {
+  const tl = room?.timeline || []
+  let i = ev ? tl.findIndex((e) => e.event_id === ev.event_id) : -1
+  if (i < 0) return { picked: null, latest: false }
+  for (i++; i < tl.length; i++) {
+    const e = tl[i]
+    const ch = e.content?.['fit.simas.donna.choice']
+    if (ch && e.sender === me) { const k = choices.findIndex((x) => sameChoice(x, ch)); return { picked: k >= 0 ? k : -1, latest: false } }
+    if (e.sender !== me && e.type === 'm.room.message' && isDonnaChoices(e.content || {})) return { picked: null, latest: false }
+  }
+  return { picked: null, latest: true }
+}
+
+export function DonnaMessage({ client, room, c, ev }) {
+  const [tapped, setTapped] = useState(null)
+  const box = useRef(null)
   const card = c['fit.simas.donna.card'] || c['fit.simas.tony.card'] // (tony: her name until Dec 2026)
   const choices = c['fit.simas.donna.choices'] ||
     (c['fit.simas.donna.options'] || c['fit.simas.tony.options'] || []).map((o) => ({ label: o, reply: o })).concat(
       card?.confirm ? [{ label: card.yes || 'Taip', reply: 'taip', primary: true }, { label: card.no || 'Ne', reply: 'ne' }] : [])
   const text = card ? (c.body || '').split('\n\n')[0] : c.body || ''
+  const state = pickState(room, ev, client.userId, choices)
+  const picked = tapped ?? state.picked // -1: answered with something not on the buttons
   const choose = (i) => {
     const ch = choices[i]
     if (picked !== null || !room?.id || !ch) return
-    setPicked(i)
+    setTapped(i)
     const body = ch.label.replace(/^„|“$/g, '')
     const photos = ch.app === 'send_photo' ? (card?.cards || []).filter((k) => k.kind === 'photo') : []
     ;(async () => {
       // her photo card: this device attaches the newest photos and sends them, then tells her it's done
       for (const k of photos) await sendLatestPhotos(client, { room: k.room, count: k.count || 1, caption: k.caption || '' })
       await client.send(room.id, { msgtype: 'm.text', body, 'fit.simas.donna.choice': photos.length ? { ...ch, app_done: true } : ch })
-    })().catch((e) => { setPicked(null); if (photos.length) alert(e.message || 'The photo could not be sent.') })
+    })().catch((e) => { setTapped(null); if (photos.length) alert(e.message || 'The photo could not be sent.') })
   }
+  // ⌘1…⌘9: only her newest unanswered message listens, and not one drawn under another page
+  const keys = picked === null && state.latest && choices.length > 0
+  const chooseRef = useRef(choose)
+  chooseRef.current = choose
+  useEffect(() => {
+    if (!keys) return
+    const on = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !/^[1-9]$/.test(e.key)) return
+      const n = +e.key - 1
+      if (n >= choices.length || !box.current?.isConnected || box.current.closest('[inert]')) return
+      e.preventDefault()
+      chooseRef.current(n)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [keys, choices.length])
   return (
-    <span className="donna">
+    <span className="donna" ref={box}>
       <span className="text">{linkify(text)}</span>
       {card?.cards?.map((k, i) => (
         <span key={i} className="donna-card">
@@ -424,6 +463,7 @@ export function DonnaMessage({ client, room, c }) {
               {ch.variant !== undefined && <span className="donna-letter">{String.fromCharCode(66 + ch.variant)}</span>}
               {ch.primary && choices.some((x) => x.variant !== undefined) && <span className="donna-letter">A</span>}
               <span>{ch.label}</span>
+              {keys && i < 9 && <kbd className="donna-kbd">{shortcutKey}{i + 1}</kbd>}
             </button>
           ))}
         </span>

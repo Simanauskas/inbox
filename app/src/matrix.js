@@ -239,8 +239,8 @@ export class Client {
       }
       const tl = r.timeline || {}
       if (tl.limited) {
-        // gap: drop what we had (keep unsent local echoes) and restart from here
-        room.timeline = room.timeline.filter((e) => e.local && e.status !== 'sent')
+        // gap: drop what we had (keep local echoes: their server copies replace them as they arrive) and restart from here
+        room.timeline = room.timeline.filter((e) => e.local)
         room.byId = Object.fromEntries(room.timeline.map((e) => [e.event_id, e]))
         room.reachedStart = false
       }
@@ -310,13 +310,13 @@ export class Client {
   // returns true if this was an event we hadn't seen
   addEvent(room, ev) {
     if (ev.type === VIEWING_TYPE) return // Inbox's own "chat open" signal for the WhatsApp bridge
+    // the server's copy of a message sent from here replaces its local echo (matched by
+    // transaction id, or by the event id the send returned when the id isn't given back)
     const txn = ev.unsigned?.transaction_id
-    if (txn) {
-      const echo = room.byId[txn]
-      if (echo) {
-        room.timeline = room.timeline.filter((e) => e !== echo)
-        delete room.byId[txn]
-      }
+    const echo = (txn && room.byId[txn]?.local && room.byId[txn]) || (!ev.local && room.timeline.find((e) => e.local && e.realId === ev.event_id))
+    if (echo) {
+      room.timeline = room.timeline.filter((e) => e !== echo)
+      delete room.byId[echo.event_id]
     }
     if (room.byId[ev.event_id]) return false
     room.byId[ev.event_id] = ev

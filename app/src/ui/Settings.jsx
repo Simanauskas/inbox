@@ -6,6 +6,7 @@ import { normConfig } from '../people.js'
 import { pushState, enablePush, disablePush } from '../push.js'
 import { NetBadge, TopBar, toast, copyText } from './common.jsx'
 import { DEFAULT_REACTIONS, quickReactions, splitEmojis } from '../emoji.js'
+import { THEMES, getTheme, setTheme } from '../theme.js'
 
 // The emojis in your reaction bar (press and hold a message). Synced to all your devices.
 function Reactions({ client, cfg }) {
@@ -82,6 +83,32 @@ function Notifications({ client }) {
   )
 }
 
+// Settings → Look: tap a theme to switch straight away (saved on this device)
+export function ThemePicker() {
+  const [current, setCurrent] = useState(getTheme)
+  return (
+    <div className="theme-grid" role="radiogroup" aria-label="Theme">
+      {THEMES.map((t) => {
+        const s = t.swatch
+        return (
+          <button key={t.id} role="radio" aria-checked={current === t.id} className={`theme-opt ${current === t.id ? 'on' : ''}`}
+            onClick={() => { setTheme(t.id); setCurrent(t.id) }}>
+            <span className="theme-preview" style={{ background: s.bg, color: s.text, fontFamily: s.font, borderColor: s.border || 'transparent' }}>
+              <span className="tp-row" style={{ background: s.surface, borderRadius: s.radius, outline: s.border ? `2px solid ${s.border}` : undefined }}>
+                <span className="tp-dot" style={{ background: s.accent, borderRadius: s.radius > 4 ? '50%' : s.radius }} />
+                <span className="tp-lines"><b style={{ background: s.text }} /><i style={{ background: s.text }} /></span>
+              </span>
+              <span className="tp-bubble" style={{ background: s.accent, borderRadius: s.radius, outline: s.border ? `2px solid ${s.border}` : undefined }} />
+            </span>
+            <span className="theme-name">{t.name}</span>
+            <span className="theme-desc">{t.desc}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 // bot user names the server setup script gives each bridge
 const BRIDGES = [
   { net: 'whatsapp', bot: 'whatsappbot', how: 'Send "login qr", then scan the code in WhatsApp: Settings, Linked devices, Link a device.' },
@@ -121,6 +148,10 @@ export default function Settings({ ctx }) {
     <div className="page settings">
       <TopBar onBack={back} title="Settings" />
       <div className="scroll">
+        <h3 className="section">Look</h3>
+        <ThemePicker />
+        <p className="hint">Saved on this device only, so you can try a different one on each.</p>
+
         <h3 className="section">Replies</h3>
         <div className="card">
           <label className="setting">

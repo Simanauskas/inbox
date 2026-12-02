@@ -1,2 +1,11 @@
 export const go = (view, arg) => { location.hash = arg ? `/${view}/${encodeURIComponent(arg)}` : view === 'inbox' ? '' : `/${view}` }
-export const back = () => { if (history.length > 1 && location.hash) history.back(); else go('inbox') }
+
+// A chat opened from a notification sits straight on top of the chat list: swiping back
+// goes home, never to whatever chat was open before. The browser's own history still has
+// that older chat, so back() goes home by hand while the chat list is what's underneath.
+let freshNext = false
+let homeUnder = false
+export const openFresh = (hash) => { if (location.hash !== hash) { freshNext = true; location.hash = hash } }
+export const takeFresh = () => { const f = freshNext; freshNext = false; return f }
+export const setHomeUnder = (v) => { homeUnder = v }
+export const back = () => { if (homeUnder || !(history.length > 1 && location.hash)) go('inbox'); else history.back() }

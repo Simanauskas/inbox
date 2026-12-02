@@ -1,4 +1,4 @@
-// Tony: the voice assistant on sky (/root/assistant, https://assistant.simas.fit).
+// Donna: the voice assistant on sky (/root/assistant, https://assistant.simas.fit).
 // Inbox signs in to it with his own Matrix sign-in (the server checks it is him), so no
 // extra password lives in the app.
 //

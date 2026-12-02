@@ -43,7 +43,7 @@ export default function Inbox({ ctx, selected }) {
     <div className="page inbox">
       <TopBar
         right={<>
-          <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('inbox-voice'))} aria-label="Ask Tony" title="Ask Tony"><Icon name="mic" /></button>
+          <button className="icon-btn" onClick={() => window.dispatchEvent(new Event('inbox-voice'))} aria-label="Ask Donna" title="Ask Donna"><Icon name="mic" /></button>
           <button className="icon-btn" onClick={() => go('search')} aria-label="Search messages" title="Search in messages"><Icon name="search" /></button>
           {/* things in Settings that need him (Claude sign-in, a logged-out bridge): a red number, like an app badge */}
           {(() => {

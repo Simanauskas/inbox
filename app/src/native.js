@@ -237,7 +237,7 @@ export async function takePendingShare() {
   return { conversation: share.conversation || null, files, text: texts.join('\n') }
 }
 
-// "Ask Tony" (Action Button / Shortcuts / Siri): the App Intent leaves a request in the
+// "Ask Donna" (Action Button / Shortcuts / Siri): the App Intent leaves a request in the
 // App Group and also fires an event while Inbox runs. Old app builds don't have it: no-ops.
 export async function takeAssistantRequest() {
   if (!InboxShare) return false

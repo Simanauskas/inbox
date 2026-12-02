@@ -57,7 +57,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Inbox shares your location only when you send it in a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>To record voice messages and videos, and to talk to Tony, your assistant.</string>
+	<string>To record voice messages and videos, and to talk to Donna, your assistant.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>To send photos and videos from your library.</string>
 	<key>NSUserActivityTypes</key>

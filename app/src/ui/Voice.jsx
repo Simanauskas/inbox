@@ -5,7 +5,7 @@ import { go } from '../router.js'
 import { Icon, NetBadge } from './common.jsx'
 import { networkInfo } from '../networks.js'
 
-// Voice mode: talk to the assistant (Action Button → "Ask Tony", or the mic in the Inbox header).
+// Voice mode: talk to the assistant (Action Button → "Ask Donna", or the mic in the Inbox header).
 // Listens straight away and stops by itself when he stops talking; the reply is spoken (sky makes the
 // voice) and shown. Messages and money requests come back as a card he confirms with a tap or a
 // spoken "taip" / "ne". Like the best assistants: one clear state at a time (listening → thinking →
@@ -223,10 +223,10 @@ export default function Voice({ client, onClose }) {
   const orbLabel = phase === 'listening' ? 'Done talking' : phase === 'speaking' ? 'Stop and talk' : 'Talk again'
 
   return (
-    <div className="vm" role="dialog" aria-label="Tony" onPointerDown={phase === 'idle' ? holdOpen : undefined}>
+    <div className="vm" role="dialog" aria-label="Donna" onPointerDown={phase === 'idle' ? holdOpen : undefined}>
       <header className="vm-top">
         <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
-        <span className="vm-name">Tony</span>
+        <span className="vm-name">Donna</span>
         <button className="icon-btn" onClick={() => { stopAll(); setPhase('idle'); setTyping((v) => !v) }} aria-label="Type instead"><span className="vm-aa">Aa</span></button>
       </header>
 
@@ -278,7 +278,7 @@ export default function Voice({ client, onClose }) {
 
       {typing ? (
         <form className="vm-type" onSubmit={sendTyped}>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type to Tony" enterKeyHint="send" />
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Type to Donna" enterKeyHint="send" />
           <button className="icon-btn" type="submit" aria-label="Send"><Icon name="send" /></button>
         </form>
       ) : (

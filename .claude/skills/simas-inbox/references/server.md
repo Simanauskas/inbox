@@ -241,3 +241,6 @@ create_limit 200` + `extev_polls: true`, Messenger `max_initial_messages 10000`,
 - App: history rooms attach to their live chat's person (`attach` in buildModel); standalone
   history chats only under the Inbox "History" chip; chooseChannel never picks them; history
   messages offer Copy/Forward only; a person with only history shows a read-only note.
+
+## Server move (Dec 2026)
+sky 38.210.227.208 → new 38.210.227.214 (VX4). Status and step-by-step plan: `/root/MIGRATION-NEXT.md` on sky (also copied to the new server). Use the `new` SSH alias (one shared connection; Hostika blocks bursts).

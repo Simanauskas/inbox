@@ -162,6 +162,7 @@ export class Client {
         backoff = 1000
         if (this.status !== 'live' || !this.synced) { this.status = 'live'; this.synced = true; this.emit() }
         if (first) this.saveCache()
+        this.resendFailed()
       } catch (e) {
         if (this.stopped) return
         // a saved position the server no longer accepts: start over
@@ -553,20 +554,40 @@ export class Client {
       this.emit()
       return res.event_id
     } catch (e) {
-      if (room.byId[id]) room.byId[id].status = 'failed'
+      // offline: no answer from the server at all (not a refusal), so it's worth trying again by itself
+      if (room.byId[id]) Object.assign(room.byId[id], { status: 'failed', offline: !(e instanceof MatrixError) || e.status >= 500 || e.status === 429 })
       this.emit()
       throw e
     }
   }
 
-  async retry(roomId, echoId) {
-    const room = this.rooms[roomId]
-    const ev = room?.byId[echoId]
-    if (!ev) return
-    room.timeline = room.timeline.filter((e) => e !== ev)
+  // "Not sent. Tap to retry". Finds the unsent copy wherever it is (falling back to the one on
+  // screen) and never does nothing quietly: if it can't send, the error comes back to the caller.
+  async retry(roomId, echoId, shown = null) {
+    const find = (r) => r && (r.byId[echoId] || r.timeline.find((e) => e.event_id === echoId))
+    let room = this.rooms[roomId]
+    let ev = find(room)
+    if (!ev) for (const r of Object.values(this.rooms)) { const f = find(r); if (f) { room = r; ev = f; break } }
+    ev = ev || shown
+    room = room || this.rooms[shown?.room_id]
+    if (!ev || !room) throw new Error('This message is no longer here. Type it again.')
+    room.timeline = room.timeline.filter((e) => e.event_id !== echoId)
     delete room.byId[echoId]
-    if (ev.file) return this.sendFile(roomId, ev.file, ev.caption || '') // a photo/video that didn't upload
-    return this.send(roomId, ev.content, ev.type)
+    if (ev.file) return this.sendFile(room.id, ev.file, ev.caption || '') // a photo/video that didn't upload
+    return this.send(room.id, ev.content, ev.type)
+  }
+
+  // Messages that failed because the connection dropped go out again by themselves once the
+  // server answers (within 15 minutes of writing them, one automatic try each).
+  resendFailed() {
+    for (const room of Object.values(this.rooms)) {
+      for (const ev of room.timeline) {
+        if (!ev.local || ev.status !== 'failed' || !ev.offline || ev.autoTried || ev.file) continue
+        if (Date.now() - (ev.origin_server_ts || 0) > 15 * 60_000) continue
+        ev.autoTried = true
+        this.retry(room.id, ev.event_id).catch(() => {})
+      }
+    }
   }
 
   async upload(file) {

@@ -330,7 +330,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
         </span>
       </div>
       {ev.status === 'failed' && (
-        <button className="failed" onClick={() => client.retry(roomId, ev.event_id).catch(() => {})}>Not sent. Tap to retry</button>
+        <button className="failed" onClick={(e) => { e.stopPropagation(); haptic('light'); client.retry(roomId, ev.event_id, { ...ev, room_id: roomId }).catch((err) => toast(`Still not sent: ${err.message || 'no connection'}`)) }}>Not sent. Tap to retry</button>
       )}
       {reactions && (
         <div className="reactions">

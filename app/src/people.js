@@ -535,7 +535,8 @@ export function mergedTimeline(item, rooms) {
   for (const id of item.rooms) {
     const r = rooms[id]
     if (!r) continue
-    const tl = r.timeline.filter((e) => !e.local || e.status !== 'sent')
+    // removed messages in imported history are duplicates from the import: just hide them
+    const tl = r.timeline.filter((e) => (!e.local || e.status !== 'sent') && !(r.archive && (e.redacted || e.unsigned?.redacted_because)))
     if (!r.reachedStart) {
       const oldest = tl.find((e) => !e.local)
       if (oldest) cutoff = Math.max(cutoff, oldest.origin_server_ts)

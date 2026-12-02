@@ -105,6 +105,8 @@ def user_for(name):
         if e.code != 400:  # M_USER_IN_USE is fine
             raise
     call("PUT", f"/_matrix/client/v3/profile/{q(uid)}/displayname", {"displayname": name}, as_user=uid)
+    # history people never read anything: no notification bookkeeping for them (it filled 5 GB)
+    call("PUT", "/_matrix/client/v3/pushrules/global/override/.m.rule.master/enabled", {"enabled": True}, as_user=uid)
     _users[name] = uid
     return uid
 
@@ -293,8 +295,11 @@ def import_thread(t, with_media):
             ],
             "creation_content": {"m.federate": False},
         }, params={"ts": str(first_ts)})["room_id"]
-        progress_set(key, {"room": room, "sent": 0, "members": False})
-    if not p.get("members", True) or "members" not in (_progress.get(key) or {}) or not _progress[key].get("members"):
+        p = {"room": room, "sent": 0, "members": False}
+        progress_set(key, p)
+    # members are added once, right after the room is created ("members": False until done).
+    # (A resumed chat without the flag must NOT start over: that re-sent messages on 2 Dec.)
+    if p.get("members") is False:
         # 1:1: the other person. Groups: nobody up front; people are added when they first write
         # (every message is checked against each member's notification rules, so 170 silent
         # members made big groups very slow). The full list stays in the archive state.
@@ -312,7 +317,7 @@ def import_thread(t, with_media):
                 if e.code != 403:
                     raise
         _joined.setdefault(room, set()).update(users)
-        p = {"room": room, "sent": 0, "members": True}
+        p = {"room": room, "sent": p.get("sent", 0), "members": True}
         progress_set(key, p)
     sent = p.get("sent", 0)
     n = 0
@@ -338,8 +343,8 @@ def import_thread(t, with_media):
                 except Exception:  # noqa: BLE001
                     pass
         if i % 50 == 0:
-            progress_set(key, {"room": room, "sent": i + 1})
-    progress_set(key, {"room": room, "sent": len(msgs), "done": True})
+            progress_set(key, {"room": room, "sent": i + 1, "members": True})
+    progress_set(key, {"room": room, "sent": len(msgs), "members": True, "done": True})
     return n
 
 

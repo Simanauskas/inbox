@@ -12,8 +12,14 @@ x-bridge: &bridge
   depends_on:
     synapse: { condition: service_healthy }
 
+# every service: at most 3 × 50 MB of logs (Synapse's grew to 2 GB)
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "50m", max-file: "3" }
+
 services:
   postgres:
+    logging: *logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -34,6 +40,7 @@ services:
       start_period: 10m
 
   synapse:
+    logging: *logging
     image: ${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
     restart: unless-stopped
     depends_on:
@@ -50,24 +57,28 @@ services:
       start_period: 10m
 
   whatsapp:
+    logging: *logging
     <<: *bridge
     image: ${WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:latest}
     volumes: [./data/whatsapp:/data]
     profiles: [whatsapp]
 
   telegram:
+    logging: *logging
     <<: *bridge
     image: ${TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:latest}
     volumes: [./data/telegram:/data]
     profiles: [telegram]
 
   facebook:
+    logging: *logging
     <<: *bridge
     image: ${META_IMAGE:-dock.mau.dev/mautrix/meta:latest}
     volumes: [./data/facebook:/data]
     profiles: [facebook]
 
   instagram:
+    logging: *logging
     <<: *bridge
     image: ${INSTAGRAM_IMAGE:-dock.mau.dev/mautrix/meta:ig-latest}
     volumes: [./data/instagram:/data]
@@ -75,6 +86,7 @@ services:
 
   # Talks to the BlueBubbles server app on the Mac (same machine by default).
   imessage:
+    logging: *logging
     <<: *bridge
     image: ${IMESSAGE_IMAGE:-dock.mau.dev/mautrix/imessage:latest}
     volumes: [./data/imessage:/data]
@@ -84,6 +96,7 @@ services:
   # iMessage + SMS without the Mac: talks to Apple directly (rustpush) with the Mac's hardware
   # identity copied once (`imessage-hw.py`). Replaces `imessage` (BlueBubbles) once it proves itself.
   imessage2:
+    logging: *logging
     <<: *bridge
     # built on sky from source (build-imessage2.sh), not a downloaded image
     image: ${IMESSAGE2_IMAGE:-local/imessage-rustpush:sky}
@@ -100,6 +113,7 @@ services:
   # Apple sign-in helper ("anisette": the device headers Apple wants with a login) for imessage2,
   # here instead of SideStore's public server. Only on the private network — no port published.
   anisette:
+    logging: *logging
     image: ${ANISETTE_IMAGE:-dadoum/anisette-v3-server:latest}
     restart: unless-stopped
     volumes: [anisette:/home/Alcoholic/.config/anisette-v3]
@@ -109,6 +123,7 @@ services:
   # — or BlueBubbles on the Mac as a fallback — and writes contact-card changes
   # you confirm in Inbox back to iCloud. See contacts.py.
   contacts:
+    logging: *logging
     image: python:3-alpine
     restart: unless-stopped
     command: [python, /app/contacts.py, --loop]
@@ -131,6 +146,7 @@ services:
   # Reply suggestions in his style: a small open-source model (Ollama) on this server,
   # learning from his real replies (server/suggest). No chat text leaves the server.
   ollama:
+    logging: *logging
     image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.16}
     restart: unless-stopped
     volumes: [./data/ollama:/root/.ollama]
@@ -140,6 +156,7 @@ services:
     profiles: [suggest]
 
   suggest:
+    logging: *logging
     build: ./suggest
     image: local/inbox-suggest
     restart: unless-stopped
@@ -168,6 +185,7 @@ services:
   # every night, with his own corrections winning; iCloud cards/groups kept up to date
   # through `contacts`. See people/people.py.
   people:
+    logging: *logging
     build: ./people
     image: local/inbox-people
     restart: unless-stopped
@@ -190,6 +208,7 @@ services:
 
   # Voice messages → text (Whisper here on sky, then Claude fixes misheard words).
   transcribe:
+    logging: *logging
     build: ./transcribe
     image: local/inbox-transcribe
     restart: unless-stopped
@@ -211,6 +230,7 @@ services:
   # When you read a chat anywhere, its notifications disappear from the iPhone (silent push).
   # Are the bridges still logged in? Feeds the red number on the app's Settings button (see health/health.py)
   health:
+    logging: *logging
     image: python:3.12-slim
     restart: unless-stopped
     command: [python, /app/health.py]
@@ -224,6 +244,7 @@ services:
 
   # Instagram reels and stories that came in as a still picture → the real video (see reels/reels.py)
   reels:
+    logging: *logging
     image: python:3.12-slim
     restart: unless-stopped
     command: [python, /app/reels.py]
@@ -237,6 +258,7 @@ services:
     profiles: [instagram]
 
   readsync:
+    logging: *logging
     image: python:3.12-slim
     restart: unless-stopped
     command: [python, /app/readsync.py]
@@ -252,6 +274,7 @@ services:
   # Push gateway: turns Synapse's notifications into Web Push messages, so the
   # app notifies you even when it's closed.
   sygnal:
+    logging: *logging
     image: ${SYGNAL_IMAGE:-matrixdotorg/sygnal:latest}
     restart: unless-stopped
     environment:
@@ -264,6 +287,7 @@ services:
 
   # Publishes Synapse at https://<MATRIX_HOST> without opening any ports.
   cloudflared:
+    logging: *logging
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     command: tunnel --no-autoupdate run

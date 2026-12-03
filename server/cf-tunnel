@@ -19,7 +19,7 @@ cf() { curl -sS "${AUTH[@]}" -H "Content-Type: application/json" "$@"; }
 ok() { jq -e '.success' >/dev/null <<<"$1" || { echo "Cloudflare said: $(jq -c '.errors' <<<"$1")"; exit 1; }; }
 
 # account and tunnel ids, from the tunnel token the Inbox stack already uses
-read -r ACCOUNT TUNNEL < <(grep '^CLOUDFLARE_TUNNEL_TOKEN=' /root/server/.env | cut -d= -f2- | base64 -d 2>/dev/null \
+read -r ACCOUNT TUNNEL < <(grep '^CLOUDFLARE_TUNNEL_TOKEN=' /root/projects/inbox/server/.env | cut -d= -f2- | base64 -d 2>/dev/null \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['a'], d['t'])")
 TURL="$API/accounts/$ACCOUNT/cfd_tunnel/$TUNNEL/configurations"
 

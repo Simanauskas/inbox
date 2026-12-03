@@ -4,7 +4,7 @@
 # The WhatsApp bridge knows the real numbers (whatsmeow_lid_map). This publishes them to
 # account data fit.simas.inbox.lidmap {map: {lid: number}} for the app; only when changed.
 #
-# Usage (in /root/server): bash lidmap.sh            publish once
+# Usage (in /root/projects/inbox/server): bash lidmap.sh            publish once
 #                          bash lidmap.sh --install  every 30 minutes (cron; setup.sh does this)
 set -euo pipefail
 cd "$(dirname "$0")"

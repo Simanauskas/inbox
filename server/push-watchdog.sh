@@ -8,7 +8,7 @@
 # a device, moves its pointer past what's already read, and restarts Synapse (which
 # holds the pointers in memory). Does nothing when all is well.
 #
-# Usage (in /root/server): bash push-watchdog.sh            check once
+# Usage (in /root/projects/inbox/server): bash push-watchdog.sh            check once
 #                          bash push-watchdog.sh --install  run every 5 minutes (cron)
 set -euo pipefail
 cd "$(dirname "$0")"

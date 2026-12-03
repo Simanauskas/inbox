@@ -2,7 +2,7 @@
 # Builds sky's WhatsApp bridge: upstream mautrix-whatsapp + viewing.patch, which lets
 # Inbox say "this chat is open" (fit.simas.inbox.viewing events) so the bridge shows
 # you online on WhatsApp while a chat is open and WhatsApp sends typing notifications.
-# Usage (on the server, in /root/server):  bash whatsapp/build-whatsapp.sh
+# Usage (on the server, in /root/projects/inbox/server):  bash whatsapp/build-whatsapp.sh
 # then set WHATSAPP_IMAGE=local/mautrix-whatsapp:sky in .env and: docker compose up -d whatsapp
 set -euo pipefail
 cd "$(dirname "$0")"

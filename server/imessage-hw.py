@@ -7,7 +7,7 @@ already has (no Go or Xcode needed — the 2013 MacBook Air on Big Sur works). O
   { ioreg -a -r -d 1 -c IOPlatformExpertDevice; echo @@; ioreg -a -r -d 1 -p IODeviceTree -n options; echo @@;
     nvram 4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:ROM; echo @@; nvram 4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:MLB; echo @@;
     diskutil info -plist /; echo @@; ifconfig en0 | awk '/ether/{print $2}'; echo @@;
-    sw_vers -productVersion; sysctl -n kern.osversion; uname -r; sysctl -n hw.model; } 2>&1 | ssh root@SKY 'umask 077; cat > /root/server/imessage-hw.txt'
+    sw_vers -productVersion; sysctl -n kern.osversion; uname -r; sysctl -n hw.model; } 2>&1 | ssh root@SKY 'umask 077; cat > /root/projects/inbox/server/imessage-hw.txt'
 
 Then on sky:  python3 imessage-hw.py imessage-hw.txt > data/imessage2/hardware-key.txt
 The key identifies that Mac to Apple: keep it private (never in chat, git or the app).

@@ -38,7 +38,7 @@ Runs as @s through the double-puppet as_token, syncs DM rooms only. State in `da
   (30 Nov: the bar stuck for a day after a usage limit).
 - Renew (he runs on his Mac):
   `ssh -t inbox /root/.local/bin/claude setup-token`, then
-  `ssh -t inbox 'read -rsp "Paste token: " T; …sed -i "/^SUGGEST_CLAUDE_TOKEN=/d"… >> /root/server/.env; docker compose up -d suggest'`.
+  `ssh -t inbox 'read -rsp "Paste token: " T; …sed -i "/^SUGGEST_CLAUDE_TOKEN=/d"… >> /root/projects/inbox/server/.env; docker compose up -d suggest'`.
 
 ## Learned notes about people
 

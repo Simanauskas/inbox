@@ -194,7 +194,7 @@ history instead of only the newest ~80 messages. To update it, change `META_REV`
 `server/meta/build-meta.sh` to the newer version and run:
 
 ```bash
-cd /root/server && bash meta/build-meta.sh && docker compose up -d facebook
+cd /root/projects/inbox/server && bash meta/build-meta.sh && docker compose up -d facebook
 ```
 
 If the patch no longer applies, remove the `META_IMAGE` line from `.env` to go back to
@@ -225,7 +225,7 @@ cd server && ./backup.sh --install    # every night at 04:17
 server too, pull them to another machine now and then, e.g. from the Mac:
 
 ```bash
-rsync -a root@SERVER-IP:/root/server/backups/ ~/InboxBackups/
+rsync -a root@SERVER-IP:/root/projects/inbox/server/backups/ ~/InboxBackups/
 ```
 
 ## Moving to another server

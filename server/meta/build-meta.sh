@@ -2,7 +2,7 @@
 # Builds sky's Messenger bridge: upstream mautrix-meta plus deep-history.patch, which
 # lets a freshly created chat fetch all its encrypted history (page by page, one chat
 # at a time, 3-6 s apart) instead of only the newest ~80 messages.
-# Usage (on the server, in /root/server):  bash meta/build-meta.sh
+# Usage (on the server, in /root/projects/inbox/server):  bash meta/build-meta.sh
 # then set META_IMAGE=local/mautrix-meta:sky-history in .env and run: docker compose up -d facebook
 set -euo pipefail
 cd "$(dirname "$0")"

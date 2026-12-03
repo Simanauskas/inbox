@@ -266,7 +266,7 @@ export function claudeTrouble(client) {
 }
 
 const RENEW_1 = 'ssh -t inbox /root/.local/bin/claude setup-token'
-const RENEW_2 = `ssh -t inbox 'read -rsp "Paste token: " T; echo; [ -n "$T" ] && sed -i "/^SUGGEST_CLAUDE_TOKEN=/d" /root/server/.env && echo "SUGGEST_CLAUDE_TOKEN=$T" >> /root/server/.env && cd /root/server && docker compose up -d suggest && echo "Saved and restarted ✓"'`
+const RENEW_2 = `ssh -t inbox 'read -rsp "Paste token: " T; echo; [ -n "$T" ] && sed -i "/^SUGGEST_CLAUDE_TOKEN=/d" /root/projects/inbox/server/.env && echo "SUGGEST_CLAUDE_TOKEN=$T" >> /root/projects/inbox/server/.env && cd /root/projects/inbox/server && docker compose up -d suggest && echo "Saved and restarted ✓"'`
 
 function SuggestionsStatus({ client }) {
   const st = client.accountData[STATUS_TYPE]?.claude

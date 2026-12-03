@@ -60,7 +60,7 @@ Run `server/setup.sh` in a scratch copy (different host port, `BRIDGES=""`,
    `-p 127.0.0.1:18008:8008` and use `localhost:18008` for the health check (the
    `register_new_matrix_user -a http://localhost:8008` line runs inside the container: keep 8008);
    in `mockbridge.py` set `HS = "http://localhost:18008"`. Run `./reset.sh`.
-2. App: `docker run -d --name inbox-dev-vite --network host -v /root/inbox/app:/w -w /w node:22-alpine
+2. App: `docker run -d --name inbox-dev-vite --network host -v /root/projects/inbox/app:/w -w /w node:22-alpine
    sh -c "npx vite --port 5180 --strictPort --host 127.0.0.1"`.
 3. Playwright: `docker run --rm --network host -v <dir>:/t -w /t mcr.microsoft.com/playwright:v1.52.0-noble
    sh -c "npm i -s --no-save playwright@1.52.0; node check.mjs"`; sign in with Server

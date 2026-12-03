@@ -79,7 +79,7 @@ Fixes on sky:
   `fit.simas.inbox.people` and leave+forget the old room as @s (double-puppet
   as_token with `?user_id=`). Only works for encrypted DMs (thread_type 15);
   non-encrypted groups can't be refetched this way (no bundled data). Backups and
-  logs of the 23 Nov run: `/root/server/backups/pre-fb-history-*`, `fb-rebuild*.log`.
+  logs of the 23 Nov run: `/root/projects/inbox/server/backups/pre-fb-history-*`, `fb-rebuild*.log`.
 - Media from the backup older than ~10 months fails with 403 (the CDN copy is gone);
   the bridge has no other way to fetch it, so the room shows "Failed to transfer
   media". Recent photos/videos/voice come through.
@@ -216,7 +216,7 @@ create_limit 200` + `extev_polls: true`, Messenger `max_initial_messages 10000`,
 - Messenger chats switched to encryption ("e2ee_cutover" in the logs) can come back with **no
   history** even with the backup PIN entered (the PIN *is* entered: logs show "Uploaded sent message
   to encrypted history"). Source for those: his Facebook "Download your information" (JSON) and
-  Messenger's "Download secure storage data", copied to `/root/server/imports/` (root-only).
+  Messenger's "Download secure storage data", copied to `/root/projects/inbox/server/imports/` (root-only).
 - **Telegram** first created only 15 chats. To re-run its chat sync: stop the bridge, set
   `user_login.metadata.takeout_portal_crawl_done` to false in the `telegram` DB, start it
   (26 Nov: 15 → 79 chats).
@@ -225,7 +225,7 @@ create_limit 200` + `extev_polls: true`, Messenger `max_initial_messages 10000`,
   `linuxserver/ffmpeg` (`fps=2,scale=300:-1,tile=8x3`).
 
 ## Facebook history import (started 1 Dec 2026)
-- Export (JSON) text in `/root/server/imports/facebook/messages/` (only .json uploaded; ~1,900 chats,
+- Export (JSON) text in `/root/projects/inbox/server/imports/facebook/messages/` (only .json uploaded; ~1,900 chats,
   777k messages since 2008); media for current contacts goes to `imports/facebook/media/` via
   `imports/facebook/upload-media.sh` (run on his Mac; list = media-list.txt, 10,227 files).
 - Matching (scratchpad step) → `data/fbimport/plan.json`: export chat → live Messenger room(s) by

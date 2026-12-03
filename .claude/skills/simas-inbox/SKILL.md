@@ -20,21 +20,22 @@ feature.** When a bridge offers something (`com.beeper.room_features`), build it
 | Repo | **`Simanauskas/inbox`** (private). Pushing `main` deploys the web app (Cloudflare Pages) and, for changes under `app/`, builds a TestFlight version |
 | Web app (React 18 + Vite, PWA, also in his Mac Dock) | `app/` → Pages root dir `app`, env `VITE_HOMESERVER=https://matrix.simas.fit`, domain `inbox.simas.fit` |
 | iPhone app (Capacitor 8 shell) | `app/ios`, `app/capacitor.config.json`, `.github/workflows/ios.yml` |
-| Server (Docker compose) | `server/` in the repo; deployed copy + data in **`/root/server`** on sky |
+| Server (Docker compose) | `server/` in the repo; **runs straight from the repo** at `/root/projects/inbox/server` on sky (data/, .env, imports/, backups/ there, not in git) |
 | Tests | `app/src/*.test.js` (`npm test`), `dev/` (local Synapse + mock bridge) |
 | His account | **`@s:matrix.simas.fit`** |
 | Public address | Cloudflare Tunnel **`inbox`**: `matrix.simas.fit` → `http://synapse:8008` |
 
-- **sky** = his VPS (Hostika.lt VX3, Lithuania, 6 vCPU, 10 GB RAM — only ~2 GB free, 100 GB, Ubuntu
-  24.04), IP 38.210.227.208, folder `/root/server`. SSH key-only; he uses `ssh inbox` from his **main
-  Mac**. Claude Code sessions usually run **on sky itself** as root (`/root/inbox` = the repo, signed in
+- **sky** = his VPS (Hostika.lt VX4, Lithuania, 8 vCPU, 16 GB RAM, 148 GB, Ubuntu 24.04), IP 38.210.227.214
+  since 3 Dec 2026 (the old one, 38.210.227.208, is **old-sky**: stopped, never start it). Every project is in
+  `/root/projects/<name>` (map: `/root/projects/README.md`); Inbox runs from `/root/projects/inbox/server`. SSH key-only; he uses `ssh inbox` from his **main
+  Mac**. Claude Code sessions usually run **on sky itself** as root (`/root/projects/inbox` = the repo, signed in
   to GitHub with repo + workflow scopes). Commands he runs from his Mac must be written as
   `ssh inbox '…'` (and `/root/.local/bin/claude`, which isn't on a plain ssh PATH).
 - **MacBook Air** (2013, Big Sur, Messages on his Apple ID) runs only **BlueBubbles Server 1.9.12**
   (Private API off) + the `inbox-mac` tunnel (`bb.simas.fit`, WAF lets only sky in). Must stay awake.
   He doesn't want anything else installed there. SMS arrive via the iPhone's Text Message Forwarding
   to the Air (on since 24 Nov). BlueBubbles' API is behind Cloudflare: send a `curl/8.x` User-Agent.
-- Nightly `backup.sh` 04:17 → `/root/server/backups`.
+- Nightly `backup.sh` 04:17 → `/root/projects/inbox/server/backups`.
 
 ## Architecture
 
@@ -42,9 +43,9 @@ feature.** When a bridge offers something (`com.beeper.room_features`), build it
 web / iPhone app ──HTTPS──▶ Synapse ◀─▶ mautrix bridges ─▶ WhatsApp / Telegram / Messenger / Instagram
                                │     ◀─▶ mautrix-imessage ─▶ BlueBubbles on the Air ─▶ iMessage + SMS
                                ├─▶ Sygnal ─▶ web push (Mac, browsers) + APNs (iPhone app)
-                               └── services as @s: suggest (+ollama), transcribe (Whisper: voice notes + dictation),
+                               └── services as @s: suggest (+ollama in /root/projects/local-ai), transcribe (Whisper: voice notes + dictation),
                                    readsync, contacts, people, reels, health, fbimport (one-off import)
-Donna (assistant; own skill **donna**) = separate service /root/assistant → https://assistant.simas.fit (not in this repo)
+Donna (assistant; own skill **donna**) = separate service /root/projects/donna → https://assistant.simas.fit (not in this repo)
 ```
 
 - **No backend of its own for chat**: the app is a thin Matrix client (`app/src/matrix.js`); rooms are
@@ -132,7 +133,7 @@ Donna (assistant; own skill **donna**) = separate service /root/assistant → ht
 
 ## Donna — the personal assistant (own skill: **donna**)
 
-Donna (earlier "Asistentas", then "Tony") is a separate service (`/root/assistant`, https://assistant.simas.fit)
+Donna (earlier "Asistentas", then "Tony") is a separate service (`/root/projects/donna`, https://assistant.simas.fit)
 with her own skill **donna** — read that for anything about her. Inbox only hosts her front ends: voice
 mode (`ui/Voice.jsx`, styles `.vm-*` — never `.voice…`), her chat cards (`DonnaMessage` in Thread.jsx),
 the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistant logic out of this repo.
@@ -172,8 +173,8 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
 
 ## Working on it
 
-- Work in `/root/inbox` on sky; `git pull` first. Deploy server files by copying to `/root/server`
-  and `docker compose up -d <service>`; keep repo and sky in step (setup.sh must reproduce sky).
+- Work in `/root/projects/inbox` on sky; `git pull` first. The server runs from this same checkout, so a server
+  change is live after `cd server && docker compose up -d <service>` — commit it too (setup.sh must reproduce sky).
 - Before touching: `references/server.md` (server/bridges/history), `references/push.md`
   (notifications), `references/ai.md` (suggest service), `references/features.md` (app UI),
   `references/testing.md` (tests).
@@ -190,7 +191,7 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   into sky via `read -rsp`. Changes to sky's SSH config need his explicit OK.
 - Explain in plain words; give commands in separate copyable blocks; report what was tested and what
   only he can verify on his phone (haptics, keyboard behaviour, real memory use).
-- **Several Claude sessions may work in `/root/inbox` at once** (seen 1 Dec: voice mode + Facebook
+- **Several Claude sessions may work in `/root/projects/inbox` at once** (seen 1 Dec: voice mode + Facebook
   import in one, chat features in another). `git pull` before editing, commit only your own files,
   and don't touch another session's unpushed commits. Production changes on sky (copying service
   files, `docker compose up`) need his go-ahead in that conversation.

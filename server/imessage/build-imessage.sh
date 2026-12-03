@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds sky's iMessage bridge: upstream mautrix-imessage + full-history.patch + voice-memo.patch (a new
 # chat gets all its messages up to initial_limit, not just the newest 1000).
-# Usage (on the server, in /root/server):  bash imessage/build-imessage.sh
+# Usage (on the server, in /root/projects/inbox/server):  bash imessage/build-imessage.sh
 # then set IMESSAGE_IMAGE=local/mautrix-imessage:sky in .env and: docker compose up -d imessage
 set -euo pipefail
 cd "$(dirname "$0")"

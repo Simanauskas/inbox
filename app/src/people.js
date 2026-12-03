@@ -233,8 +233,10 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
 
   // history rooms go with the live chat they belong to (that person's thread)
   const attach = {} // live room -> [history rooms]
+  const unlinked = new Set(config.unlinked)
   for (const [id, i] of Object.entries(info)) {
-    if (!i.archive || owner[id]) continue
+    // a history chat you unlinked stays on its own (otherwise Unlink did nothing for it)
+    if (!i.archive || owner[id] || unlinked.has(id)) continue
     const live = i.forRooms.find((r) => info[r] && !info[r].archive)
     if (!live) continue
     ;(attach[live] ||= []).push(id)
@@ -270,7 +272,32 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
   items.sort((a, b) => (b.pinned - a.pinned) || (a.pinned ? pinned[a.key] - pinned[b.key] : 0))
   // archived until something new happens in the chat (then it's back in the inbox)
   for (const i of items) i.archived = !!config.archived[i.key] && config.archived[i.key] >= (i.lastTs || 0)
+  // bots (Donna, Pirkiniai, tennis-court-watcher…) go in their own list; he can move any chat in or out
+  const bots = config.bots || {}
+  for (const i of items) i.bot = typeof bots[i.key] === 'boolean' ? bots[i.key] : i.rooms.some((id) => looksLikeBot(rooms[id], me, info[id].kind))
   return { items, connections, info, config, owner }
+}
+
+// Our own services on sky that write to him (accounts on his server, not people)
+const SERVICE_BOTS = new Set(['donna', 'tony', 'asistentas', 'pirkiniai'])
+// "tennis-court-watcher", "WeatherBot", "price_bot", "Bus alerts"
+const BOT_NAME = /(?:^|[\s_.-])(?:bot|watcher|notifier|alerts?)$|[a-z]Bot$/i
+
+export function looksLikeBot(room, me, kind) {
+  if (!room) return false
+  for (const uid of otherMembers(room, me)) {
+    if (isBotUser(uid) || uid === room.bridge?.bridgebot) continue
+    if (SERVICE_BOTS.has(uid.slice(1).split(':')[0].toLowerCase())) return true
+    // by name only for one-to-one chats: a group with a bot in it is still a group of people
+    if (kind === 'dm' && BOT_NAME.test(cleanName(room.members?.[uid]?.displayname || '').trim())) return true
+  }
+  return false
+}
+
+export function setBot(rawConfig, item, on) {
+  const c = normConfig(rawConfig)
+  c.bots = { ...(c.bots || {}), [item.key]: !!on }
+  return c
 }
 
 export function setPinned(rawConfig, item, on) {

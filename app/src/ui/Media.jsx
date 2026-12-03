@@ -29,7 +29,21 @@ export async function loadMedia(client, roomIds, { pages = 1, limit = 100 } = {}
       if (!from || !(res.chunk || []).length) break
     }
   }
-  return out.sort((a, b) => b.ev.origin_server_ts - a.ev.origin_server_ts)
+  return dedupeMedia(out.sort((a, b) => b.ev.origin_server_ts - a.ev.origin_server_ts))
+}
+
+// The same photo or file often sits in two of a person's chats (iMessage and its SMS twin,
+// a live chat and its imported history): show it once. Same file name + same size = same file.
+export function dedupeMedia(items) {
+  const seen = new Set()
+  return items.filter((x) => {
+    const c = x.ev.content || {}
+    const key = x.kind === 'link' ? `link|${x.url}|${x.ev.origin_server_ts}` : `${x.kind}|${c.msgtype}|${c.body}|${c.info?.size ?? ''}`
+    if (x.kind !== 'link' && !c.info?.size && !c.body) return true
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 export default function MediaPage({ ctx, item }) {
@@ -110,7 +124,8 @@ function Doc({ client, x }) {
       <Icon name="attach" size={18} />
       <span className="grow">{c.filename || c.body || 'File'}</span>
       <span className="muted small">{new Date(x.ev.origin_server_ts).toLocaleDateString()}</span>
-      <a ref={ref} hidden />
+      {/* the link's click must not bubble to the row, or it opens the save dialog again and again */}
+      <a ref={ref} hidden onClick={(e) => e.stopPropagation()} />
     </li>
   )
 }

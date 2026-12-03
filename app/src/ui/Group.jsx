@@ -3,7 +3,7 @@ import { go, back } from '../router.js'
 import { networkInfo } from '../networks.js'
 import { normName } from '../people.js'
 import { groupCaps, groupMembers, canDo, powerOf, addable, ghostFor } from '../group.js'
-import { Avatar, NetBadge, TopBar, Icon } from './common.jsx'
+import { Avatar, NetBadge, TopBar, Icon, BotRow } from './common.jsx'
 import { ConfirmCard } from './PhoneBook.jsx'
 import ChatSettings from './ChatSettings.jsx'
 
@@ -84,6 +84,7 @@ export default function GroupPage({ ctx, item }) {
         {!caps.add && <p className="hint">{app} groups can't be changed from Inbox. Add or remove people in the {app} app.</p>}
 
         <ChatSettings client={client} model={model} roomId={roomId} kind="group" name={item.name} />
+        <BotRow client={client} item={item} />
         {caps.leave && <button className="wide-btn danger" onClick={leave}>Leave group</button>}
       </div>
       {open && <MemberSheet ctx={ctx} room={room} group={item} m={open} caps={caps} onClose={() => setOpen(null)} onDone={setMsg} />}

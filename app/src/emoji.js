@@ -10,6 +10,25 @@ export const EMOJI_GRID = [
   '☕', '🍕', '🍔', '🌮', '🎂', '🎁', '🏆', '🥇', '🎾', '🏃', '🏋️', '🚴', '✅', '❌', '⚠️', '❓',
 ]
 
+// Find emojis by name ("monkey" → 🙈 🙉 🙊 🐵 🐒). The name list (~380 KB) loads the
+// first time you type a word, not with the app. Names starting with the word come first.
+let names = null
+export async function searchEmoji(q, max = 64) {
+  const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return []
+  names ||= import('unicode-emoji-json/data-by-emoji.json').then((m) => Object.entries(m.default || m).map(([e, d]) => [e, d.name.toLowerCase()]))
+  return matchEmoji(await names, words, max)
+}
+export function matchEmoji(list, words, max = 64) {
+  const hits = []
+  for (const [e, name] of list) {
+    const parts = name.split(/[\s_:-]+/)
+    if (!words.every((w) => parts.some((p) => p.startsWith(w)))) continue
+    hits.push([e, parts[0].startsWith(words[0]) ? 0 : 1])
+  }
+  return hits.sort((a, b) => a[1] - b[1]).slice(0, max).map(([e]) => e)
+}
+
 const isEmoji = (g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g)
 
 // The emojis in a piece of text (whole emojis, incl. skin tones and ZWJ sequences).

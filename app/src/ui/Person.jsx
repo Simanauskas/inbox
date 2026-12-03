@@ -7,7 +7,7 @@ import { loadMedia } from './Media.jsx'
 import { go, back } from '../router.js'
 import { PEOPLE_TYPE } from '../matrix.js'
 import { linkRoom, unlinkRoom, setDefault, renamePerson, mergePeople, normName, setAbout, setPinned } from '../people.js'
-import { Avatar, NetBadge, TopBar, Icon, identityOf, timeShort } from './common.jsx'
+import { Avatar, NetBadge, TopBar, Icon, identityOf, timeShort, BotRow } from './common.jsx'
 import { PhoneBookCard, ContactDetails } from './PhoneBook.jsx'
 import { ListMembership } from './Lists.jsx'
 import GroupPage from './Group.jsx'
@@ -108,6 +108,7 @@ function Contact({ ctx, item }) {
           </button></li>
         </ul>
         {item.rooms.map((id) => <ChatSettings key={id} client={client} model={model} roomId={id} kind="dm" name={first} part="settings" />)}
+        <BotRow client={client} item={item} />
 
         <Profile ctx={ctx} item={item}><About client={client} item={item} save={save} cfg={cfg} /></Profile>
 

@@ -10,7 +10,7 @@ import { settingsAlerts } from './Settings.jsx'
 export default function Inbox({ ctx, selected }) {
   const { client, model, sugg } = ctx
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState('all') // all | unread | groups | history | archived
+  const [filter, setFilter] = useState('all') // all | unread | groups | bots | history | archived
   const [net, setNet] = useState(null) // one app only (from the Filter menu); works together with the chips
   const [menu, setMenu] = useState(false)
   const [showEmpty, setShowEmpty] = useState(false)
@@ -19,6 +19,7 @@ export default function Inbox({ ctx, selected }) {
   const listCount = Object.keys(model.config.lists || {}).length
   const archivedCount = useMemo(() => model.items.filter((i) => i.archived).length, [model])
   const historyCount = useMemo(() => model.items.filter((i) => i.history).length, [model])
+  const botsUnread = useMemo(() => model.items.filter((i) => i.bot && !i.archived && (i.unread || i.markedUnread)).length, [model])
   const archivedUnread = useMemo(() => model.items.filter((i) => i.archived && (i.unread || i.mutedUnread || i.markedUnread)).length, [model])
   const nets = useMemo(() => [...new Set(model.items.flatMap((i) => i.networks.map((n) => (n === 'sms' ? 'imessage' : n))))], [model])
   const items = useMemo(() => {
@@ -27,6 +28,8 @@ export default function Inbox({ ctx, selected }) {
       if (filter === 'archived') { if (!i.archived) return false } else if (i.archived && !nq) return false
       // old Messenger chats from the Facebook download, with nobody you talk to now: under "History"
       if (filter === 'history') { if (!i.history) return false } else if (i.history && !nq) return false
+      // bots (Donna, Pirkiniai, watchers) have their own list and stay out of the main one
+      if (filter === 'bots') { if (!i.bot) return false } else if (i.bot && !nq && filter !== 'archived' && filter !== 'history') return false
       if (filter === 'unread' && !i.unread && !i.mutedUnread && !i.markedUnread) return false
       if (filter === 'groups' && i.kind !== 'group') return false
       if (net && !i.networks.includes(net) && !(net === 'imessage' && i.networks.includes('sms'))) return false
@@ -60,7 +63,7 @@ export default function Inbox({ ctx, selected }) {
         </>}
       >
         <div className="inbox-head">
-          <button className="title-btn" onClick={home} aria-label="Inbox: back to all chats"><h1>Inbox</h1></button>
+          <button className="title-btn" onClick={home} aria-label="Inbox: back to all chats" title="All chats"><span className="brand-logo" role="img" aria-label="Inbox" /></button>
           <div className="search-wrap">
             <input className="search" placeholder="Find…" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" />
             {filtered && <button className="search-clear" onClick={home} aria-label="Clear search and show all chats"><Icon name="close" size={16} /></button>}
@@ -71,12 +74,14 @@ export default function Inbox({ ctx, selected }) {
       <div className="inbox-tools">
         {/* one row: what to show, then a Filter menu for the app (and History / Archived) */}
         <div className="chips">
-          {['all', 'unread', 'groups'].map((f) => (
-            <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)} aria-pressed={filter === f}>
-              {f === 'all' ? 'All' : f === 'unread' ? 'Unread' : 'Groups'}
+          {/* icons instead of words, so the row stays short; the name shows on hover and to VoiceOver */}
+          {[['all', 'inbox', 'All chats'], ['unread', 'unread', 'Unread'], ['groups', 'people', 'Groups'], ['bots', 'bot', 'Bots']].map(([f, icon, label]) => (
+            <button key={f} className={`chip icon-chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)} aria-pressed={filter === f} aria-label={label} title={label}>
+              <Icon name={icon} size={17} />
+              {f === 'bots' && botsUnread > 0 && <span className="chip-n unread">{botsUnread}</span>}
             </button>
           ))}
-          <button className="chip" onClick={() => go('lists')}>Lists{listCount ? <span className="chip-n">{listCount}</span> : null}</button>
+          <button className="chip icon-chip" onClick={() => go('lists')} aria-label="Lists" title="Lists"><Icon name="list" size={17} />{listCount ? <span className="chip-n">{listCount}</span> : null}</button>
           {(filter === 'history' || filter === 'archived') && (
             <button className="chip on" onClick={() => setFilter('all')} aria-label={`Showing ${filter}; tap to go back to all chats`}>
               {filter === 'history' ? 'History' : 'Archived'}<Icon name="close" size={13} />
@@ -85,7 +90,7 @@ export default function Inbox({ ctx, selected }) {
           <span className="chips-gap" />
           <button className={`chip filter-chip ${net ? 'on' : ''} ${menu ? 'open' : ''}`} onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu"
             aria-label={net ? `Filter: ${networkInfo(net).name} only` : 'Filter by app'}>
-            {net ? <NetBadge net={net} /> : <><Icon name="filter" size={15} /><span>Filter</span></>}
+            {net ? <NetBadge net={net} /> : <Icon name="filter" size={16} />}
             <Icon name="chevron" size={13} />
             {archivedUnread > 0 && !net && <span className="filter-dot" aria-label={`${archivedUnread} unread in Archived`} />}
           </button>

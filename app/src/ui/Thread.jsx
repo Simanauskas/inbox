@@ -13,7 +13,7 @@ import { networkInfo } from '../networks.js'
 import { Avatar, NetBadge, TopBar, Icon, useMedia, usePhoto, ago, identityOf, nameColor, toast, copyText } from './common.jsx'
 import { ContactPrompt } from './PhoneBook.jsx'
 import { InviteBanner, PlanBanner } from './Lists.jsx'
-import { EMOJI_GRID, quickReactions, splitEmojis, reactionsFor, allowedReaction } from '../emoji.js'
+import { EMOJI_GRID, quickReactions, splitEmojis, reactionsFor, allowedReaction, searchEmoji } from '../emoji.js'
 import { PEOPLE_TYPE } from '../matrix.js'
 import { isLooking, onLookingChange } from '../looking.js'
 
@@ -60,10 +60,17 @@ export default function Thread({ ctx, item }) {
     setLoading(false)
   }
 
-  // fill the screen with history on open
+  // fill the screen with history on open (a few pages at most, so it can't run on through
+  // years of history when those pages hold little to show)
+  const fills = useRef({ key: null, n: 0 })
   useEffect(() => {
-    if (entries.length < 25 && hasMore && !loading) loadOlder()
+    if (fills.current.key !== item.key) fills.current = { key: item.key, n: 0 }
+    if (entries.length < 25 && hasMore && !loading && fills.current.n < 4) { fills.current.n++; loadOlder() }
   })
+  // Scrolling to the top loads one more page; the next one only after you've scrolled
+  // away from the top and back. (The browser keeps the view pinned at the top while older
+  // messages go in above, which used to load page after page by itself.)
+  const topArmed = useRef(true)
 
   // The timeline is laid out bottom-up (CSS column-reverse): scrollTop 0 is the newest
   // message and the browser keeps the bottom in place when the area shrinks (keyboard
@@ -125,7 +132,9 @@ export default function Thread({ ctx, item }) {
     const el = e.currentTarget
     atBottom.current = el.scrollTop > -80
     lastHeight.current = el.scrollHeight
-    if (el.scrollHeight - el.clientHeight + el.scrollTop < 200 && hasMore) loadOlder()
+    const fromTop = el.scrollHeight - el.clientHeight + el.scrollTop
+    if (fromTop > 600) topArmed.current = true
+    if (fromTop < 200 && hasMore && topArmed.current && !loading) { topArmed.current = false; loadOlder() }
   }
 
   // "Seen" goes under my newest message that they've read (like Messenger)
@@ -1204,13 +1213,24 @@ export function AttachSheet({ canPoll, canLocation, onClose, onCamera, onLibrary
 // "+" in the reaction bar: any emoji — common ones to tap, or type one from your keyboard.
 function EmojiSheet({ onPick, onClose, allowed }) {
   const [typed, setTyped] = useState('')
+  const [found, setFound] = useState(null) // emojis matching the typed word, null = show the usual grid
+  useEffect(() => {
+    const q = typed.trim()
+    if (!q || splitEmojis(q).length) { setFound(null); return }
+    let on = true
+    searchEmoji(q).then((xs) => { if (on) setFound(Array.isArray(allowed) ? xs.filter((x) => allowedReaction({ allowed_reactions: allowed }, x)) : xs) }).catch(() => {})
+    return () => { on = false }
+  }, [typed])
+  const grid = found || (Array.isArray(allowed) ? allowed : EMOJI_GRID)
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pick an emoji">
-        <input className="search" value={typed} placeholder="Type any emoji…" enterKeyHint="done"
-          onChange={(e) => { const g = splitEmojis(e.target.value); setTyped(e.target.value); if (g.length) onPick(g[0]) }} />
+        <input className="search" value={typed} placeholder="Search emoji (monkey, heart…) or type one" enterKeyHint="done"
+          onChange={(e) => { const g = splitEmojis(e.target.value); setTyped(e.target.value); if (g.length) onPick(g[0]) }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && found?.length) onPick(found[0]) }} />
         <div className="emoji-grid">
-          {(Array.isArray(allowed) ? allowed : EMOJI_GRID).map((k) => <button key={k} onClick={() => onPick(k)}>{k}</button>)}
+          {found && !found.length && <p className="muted center">No emoji called “{typed.trim()}”</p>}
+          {grid.map((k) => <button key={k} onClick={() => onPick(Array.isArray(allowed) ? allowedReaction({ allowed_reactions: allowed }, k) || k : k)}>{k}</button>)}
         </div>
       </div>
     </div>

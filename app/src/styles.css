@@ -891,3 +891,12 @@ body.swiping .base-layer { filter: brightness(0.85); }
 .donna-kbd { display: none; margin-left: auto; padding: 1px 6px; border-radius: 6px; font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace;
   border: 1px solid color-mix(in srgb, currentColor 30%, transparent); opacity: .7; flex: none; }
 @media (hover: hover) and (pointer: fine) { .donna-kbd { display: inline-block; } }
+
+/* his own logo (SS) in place of the "Inbox" title; a mask so it takes the theme's text colour */
+.brand-logo { display: block; width: 34px; height: 34px; margin-left: 6px; background: var(--text);
+  -webkit-mask: url(/logo-ss.png) center / contain no-repeat; mask: url(/logo-ss.png) center / contain no-repeat; }
+html[data-theme] .inbox .brand-logo { background: var(--accent); }
+/* filter chips as icons */
+.chip.icon-chip { padding: 4px 10px; gap: 2px; }
+.chip.icon-chip .chip-n { margin-left: 4px; }
+.filter-chip { gap: 2px; }

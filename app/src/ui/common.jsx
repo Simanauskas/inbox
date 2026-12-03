@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { networkInfo } from '../networks.js'
+import { PEOPLE_TYPE as PEOPLE_TYPE_KEY } from '../matrix.js'
+import { setBot as setBotConfig } from '../people.js'
 
 const COLORS = ['#e8590c', '#1c7ed6', '#2b8a3e', '#c2255c', '#7048e8', '#0c8599', '#e67700', '#5c940d']
 
@@ -87,6 +89,10 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   filter: 'M4 5h16l-6.5 7.5V19l-3-1.5v-5z',
+  bot: 'M5 9h14v10H5zM12 9V5M12 4.5a.5.5 0 1 0 0-.01M9 13.5h.01M15 13.5h.01M9.5 16.5h5M3 13v2M21 13v2',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+  unread: 'M4 6h16v12H4zM4 7l8 6 8-6',
   people: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
   check: 'M5 12l5 5 9-10',
   chat: 'M4 5h16v11H9l-5 4z',
@@ -183,4 +189,17 @@ export async function copyText(text) {
     el.remove()
     return ok
   } catch { return false }
+}
+
+// "Bots list" switch on a contact or group page: Donna, Pirkiniai, watchers… are found by
+// themselves; this moves any chat in or out of the Bots list by hand.
+export function BotRow({ client, item }) {
+  const flip = () => client.setAccountData(PEOPLE_TYPE_KEY, setBotConfig(client.accountData[PEOPLE_TYPE_KEY], item, !item.bot)).catch(() => {})
+  return (
+    <ul className="card-list wa-card">
+      <li><button className="setting-row" onClick={flip} aria-pressed={!!item.bot}>
+        <Icon name="bot" size={20} /><span className="grow">Bots list</span><span className="muted">{item.bot ? 'In Bots' : 'Off'}</span>
+      </button></li>
+    </ul>
+  )
 }

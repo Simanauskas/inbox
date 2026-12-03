@@ -373,3 +373,29 @@ test('editing: only your own text messages, where the app allows it, within its 
   assert.equal(canEdit(wa, { ...mineMsg, sender: '@whatsapp_1:x' }, ME, t), false)
   assert.equal(canEdit(wa, { ...mineMsg, content: { msgtype: 'm.image', body: 'a.jpg' } }, ME, t), false)
 })
+
+test('unlinking an imported history chat takes it out of the person', async () => {
+  const { setBot } = await import('./people.js')
+  const live = room('live', 'facebook', '@facebook_7:x', 'Ilona', [msg('@facebook_7:x', now - H)])
+  const hist = room('hist', 'facebook', '@facebook_8:x', 'Laurynas', [msg('@facebook_8:x', now - 900 * H)], { archive: { for_rooms: ['live'] } })
+  const r = { live, hist }
+  const cfg = { people: { p1: { name: 'Ilona', rooms: ['live'] } } }
+  assert.deepEqual(buildModel(r, {}, ME, cfg).items.find((i) => i.key === 'p:p1').rooms.sort(), ['hist', 'live'])
+  const after = buildModel(r, {}, ME, unlinkRoom(cfg, 'p1', 'hist'))
+  assert.deepEqual(after.items.find((i) => i.key === 'p:p1').rooms, ['live'])
+  assert.ok(after.items.some((i) => i.key === 'r:hist'))
+  assert.equal(typeof setBot, 'function')
+})
+
+test('bots: our services and watcher-style chats go to Bots, people stay; he can override', async () => {
+  const { setBot } = await import('./people.js')
+  const donna = { id: 'd', membership: 'join', heroes: ['@donna:x'], joinedCount: 2, members: { '@donna:x': { displayname: 'Donna', membership: 'join' } }, timeline: [msg('@donna:x', now)], receipts: {} }
+  const watcher = room('w', 'telegram', '@telegram_9:x', 'tennis-court-watcher', [msg('@telegram_9:x', now)])
+  const person = room('p', 'facebook', '@facebook_5:x', 'Donna Silis', [msg('@facebook_5:x', now)])
+  const r = { d: donna, w: watcher, p: person }
+  const bots = (cfg) => Object.fromEntries(buildModel(r, {}, ME, cfg).items.map((i) => [i.key, i.bot]))
+  assert.deepEqual(bots(null), { 'r:d': true, 'r:w': true, 'r:p': false })
+  const m = buildModel(r, {}, ME, null)
+  const cfg = setBot(null, m.items.find((i) => i.key === 'r:w'), false)
+  assert.equal(bots(cfg)['r:w'], false)
+})

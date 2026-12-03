@@ -203,8 +203,12 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   worked; device activation at albert.apple.com fails `SIGNATURE_VERIFICATION_FAILED` (Apple stopped
   accepting the public legacy FairPlay cert, ~Nov 2026). Also: Android-ADI anisette is refused since
   ~21 Nov, so it uses the Mac-based `new.ani.sidestore.io`. Bridge stopped, profile removed, login
-  state wiped; built image `local/imessage-rustpush:sky` (`build-imessage2.sh`) kept. Retry when
-  OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix. The bridge did NOT redact
+  state wiped. Goal: once it works, iMessage runs from sky alone and the MacBook Air is retired.
+  Kept for that: source checkout `server/bridge-src/rustpush-imessage` (not in git; moved from
+  /root on 3 Dec), patches `server/imessage2/*.patch`, `build-imessage2.sh`, the `imessage2`
+  compose service and `data/imessage2` (hardware key, config). The built image did NOT come over
+  in the 3 Dec server move: rebuild with `./build-imessage2.sh` (~30 min) before retrying. Retry
+  when OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix. The bridge did NOT redact
   password messages — redact them yourself (`redaction_retention_period: 1h` now).
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only

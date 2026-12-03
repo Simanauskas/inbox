@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 REPO=https://github.com/jasonlaguidice/imessage
 COMMIT=595ce7e   # reviewed 28 Nov 2026: talks only to Apple, optional CardDAV, link previews, anisette
-SRC=${SRC:-/root/rustpush-imessage}
+SRC=${SRC:-$PWD/bridge-src/rustpush-imessage}   # source checkout, not in git
 [ -d "$SRC/.git" ] || git clone -q "$REPO" "$SRC"
 git -C "$SRC" fetch -q origin
 git -C "$SRC" checkout -q -B sky "$COMMIT"

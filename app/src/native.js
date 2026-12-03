@@ -77,6 +77,10 @@ export async function initNative() {
     Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => { root.style.setProperty('--kb', `${keyboardHeight}px`); root.classList.add('kb-open'); told() })
     Keyboard.addListener('keyboardDidShow', told)
     Keyboard.addListener('keyboardWillHide', () => { root.style.setProperty('--kb', '0px'); root.classList.remove('kb-open'); told() })
+    // the app never scrolls as a whole: if iOS shifted or zoomed it to show a field, put it back
+    const unshift = () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0) }
+    Keyboard.addListener('keyboardDidHide', () => { unshift(); told() })
+    window.visualViewport?.addEventListener('scroll', () => { if (!root.classList.contains('kb-open')) unshift() })
   } catch {}
 }
 

@@ -124,3 +124,7 @@ html[data-theme="editor"] .card, html[data-theme="editor"] .card-list, html[data
 html[data-theme="editor"] .section { text-transform: lowercase; letter-spacing: 0; font-weight: 500; }
 html[data-theme="editor"] .section::before { content: '// '; }
 html[data-theme="brutalist"] .inbox-tools .chip { padding: 3px 7px; font-size: 11px; }
+
+/* Phones: a text field under 16px makes iOS zoom the whole app in when tapped, and it never zooms
+   back out (chats wider than the screen, message box below the bottom). No theme may go below 16px there. */
+@media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }

@@ -9,3 +9,6 @@ server/inbox-move.tar.gz
 server/restore-errors.log
 mac/.env
 __pycache__/
+server/imports/
+server/bridge-src/
+releases/

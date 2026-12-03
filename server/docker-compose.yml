@@ -154,7 +154,7 @@ services:
     environment:
       USER_ID: "@${ADMIN_USER}:${SERVER_NAME}"
       OLLAMA: http://ollama:11434
-      MODEL: ${SUGGEST_MODEL:-gemma3:4b}
+      MODEL: ${SUGGEST_MODEL:-hf.co/bartowski/EuroLLM-9B-Instruct-GGUF:Q4_K_M}  # fallback when Claude is unavailable: best local Lithuanian (local-ai/README.md)
       EMBED_MODEL: ${SUGGEST_EMBED_MODEL:-bge-m3}
       SELF_NAMES: ${SUGGEST_SELF_NAMES:-}   # his own name(s): his chat with himself is never learned from
       # Claude writes the suggestions on his subscription: token from `claude setup-token`

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Reply suggestions for Inbox, written in his own style by a small open-source model
-running on the server (Ollama), so no chat text leaves the server.
+"""Reply suggestions for Inbox, written in his own style. Claude (his subscription, through
+Claude Code) writes them, so the recent messages of that chat go to Claude; when Claude is
+unavailable, EuroLLM-9B on sky (Ollama, local-ai) writes them and nothing leaves the server.
+The memory of his past replies (embeddings with bge-m3) always stays on sky.
 
 How it learns: a memory of real exchanges — what someone wrote, then what he answered —
 kept in SQLite with an embedding per message. For each new message the most similar

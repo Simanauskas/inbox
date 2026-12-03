@@ -27,6 +27,10 @@ USER = os.environ["USER_ID"]
 MODEL = os.environ.get("WHISPER_MODEL", "large-v3-turbo")
 THREADS = int(os.environ.get("WHISPER_THREADS", "4"))  # leave CPU for Synapse and the bridges
 MAX_SECONDS = 600
+# Dictation (his own Lithuanian) goes to kmynas, a Lithuanian model in local-ai's stt service on sky:
+# half Whisper's mistakes, good punctuation, about a second instead of 20+. Whisper if it's down.
+# Voice messages from others (any language) stay on Whisper. Empty DICTATE_STT = Whisper only.
+DICTATE_STT = os.environ.get("DICTATE_STT", "http://stt:8000/transcribe?model=kmynas")
 TOKEN = re.search(r'^as_token:\s*"?([^"\s]+)"?', open(os.environ.get("AS_TOKEN_FILE", "/app/doublepuppet.yaml")).read(), re.M).group(1)
 TYPE = "fit.simas.inbox.transcripts"
 # Dictation: he records, but sends text. The app uploads the recording (not as a message) and
@@ -244,6 +248,19 @@ def whisper():
     return _model
 
 
+def local_stt(path):
+    """kmynas text for the recording, or None when the stt service isn't answering."""
+    try:
+        req = urllib.request.Request(DICTATE_STT, data=open(path, "rb").read(), method="POST",
+                                     headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            d = json.loads(r.read())
+        return (d.get("text") or "").strip(), d.get("audio_seconds")
+    except Exception as e:  # noqa: BLE001
+        log("local stt failed, using Whisper:", str(e)[:150])
+        return None
+
+
 CLEANUP_SECONDS = 12  # about how long Claude's clean-up takes
 RATE = 0.5  # Whisper seconds per second of audio on sky, after the start-up (first guess; learned as it goes)
 MIN_SECONDS = 20  # start-up: even a few-second message takes about this long on sky
@@ -260,7 +277,8 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
     # progress from the pieces wins when it's further. It waits at 88 % rather than claim
     # to be done early.
     t = time.time()
-    expect = [MIN_SECONDS + dur * RATE]
+    fast = bool(dictation and DICTATE_STT)
+    expect = [3 + dur * 0.1] if fast else [MIN_SECONDS + dur * RATE]
     real = [0.0]
     stop = threading.Event()
 
@@ -281,23 +299,30 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
                 hints = hotwords(room)
             except Exception:  # noqa: BLE001
                 hints = None
-            segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True, hotwords=hints)
-            if info.duration:
-                dur = info.duration
-                expect[0] = MIN_SECONDS + dur * RATE
-            parts = []
-            for seg in segs:
-                parts.append(seg.text.strip())
-                real[0] = max(0.02, min(0.98, seg.end / max(dur, 1)))
+            local = local_stt(path) if fast else None
+            if local is not None:
+                parts, lang = [local[0]], "lt"
+                dur = local[1] or dur
+            else:
+                fast = False
+                segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True, hotwords=hints)
+                lang = info.language
+                if info.duration:
+                    dur = info.duration
+                    expect[0] = MIN_SECONDS + dur * RATE
+                parts = []
+                for seg in segs:
+                    parts.append(seg.text.strip())
+                    real[0] = max(0.02, min(0.98, seg.end / max(dur, 1)))
     finally:
         stop.set()
         ticker.join()
     raw = " ".join(parts).strip()
     heard = time.time() - t
-    if dur > 3:
+    if dur > 3 and not fast:
         RATE = 0.7 * RATE + 0.3 * max(0.1, (heard - MIN_SECONDS) / dur)  # per second, after the start-up
     if not raw:
-        return {"text": "", "lang": info.language, "at": int(time.time() * 1000)}
+        return {"text": "", "lang": lang, "at": int(time.time() * 1000)}
     report(92, CLEANUP_SECONDS)
     # dictation may lose fillers and false starts, so it can come out much shorter
     try:
@@ -305,8 +330,8 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
     except Exception:  # noqa: BLE001
         note = ""
     text = cleanup(raw, DICTATION + note, 0.3, 1.4) if dictation else cleanup(raw, CLEANUP + note)
-    log(f"voice message ({info.language}, {heard:.0f}s + clean-up) transcribed")
-    out = {"text": text, "lang": info.language, "at": int(time.time() * 1000)}
+    log(f"{'dictation' if dictation else 'voice message'} ({lang}, {'kmynas' if fast else 'Whisper'} {heard:.0f}s + clean-up) transcribed")
+    out = {"text": text, "lang": lang, "at": int(time.time() * 1000)}
     if text != raw:
         out["raw"] = raw
     return out

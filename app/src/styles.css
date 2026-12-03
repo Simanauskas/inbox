@@ -894,9 +894,19 @@ body.swiping .base-layer { filter: brightness(0.85); }
 
 /* his own logo (SS) in place of the "Inbox" title; a mask so it takes the theme's text colour */
 .brand-logo { display: block; width: 34px; height: 34px; margin-left: 6px; background: var(--text);
-  -webkit-mask: url(/logo-ss.png) center / contain no-repeat; mask: url(/logo-ss.png) center / contain no-repeat; }
+  -webkit-mask: url(/logo-ss.png?v=2) center / contain no-repeat; mask: url(/logo-ss.png?v=2) center / contain no-repeat; }
 html[data-theme] .inbox .brand-logo { background: var(--accent); }
 /* filter chips as icons */
 .chip.icon-chip { padding: 4px 10px; gap: 2px; }
 .chip.icon-chip .chip-n { margin-left: 4px; }
 .filter-chip { gap: 2px; }
+/* message actions: drawn over everything, placed by Bubble inside the visible chat */
+.actions.floating { position: fixed; margin: 0; white-space: nowrap; z-index: 60; max-width: calc(100vw - 12px); }
+
+/* Mac: the paperclip's menu pops up above it, like a Mac menu (was a row of chips) */
+.attach-scrim { position: fixed; inset: 0; z-index: 20; }
+.composer .attach-menu { position: absolute; bottom: calc(100% - 4px); left: 10px; z-index: 21; flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 5px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); min-width: 190px; }
+.composer .attach-menu button { border: 0; background: none; border-radius: 8px; padding: 8px 12px; gap: 10px; width: 100%; justify-content: flex-start; }
+.composer .attach-menu button:hover { background: var(--surface-2, var(--bg)); }
+.compose-row .icon-btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }

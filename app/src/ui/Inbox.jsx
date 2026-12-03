@@ -19,6 +19,8 @@ export default function Inbox({ ctx, selected }) {
   const listCount = Object.keys(model.config.lists || {}).length
   const archivedCount = useMemo(() => model.items.filter((i) => i.archived).length, [model])
   const historyCount = useMemo(() => model.items.filter((i) => i.history).length, [model])
+  // unread messages in the main list (muted chats too), like the app badge; a chat marked unread counts 1
+  const unreadMsgs = useMemo(() => model.items.reduce((n, i) => (i.archived || i.bot || i.history ? n : n + ((i.unread || 0) + (i.mutedUnread || 0) || (i.markedUnread ? 1 : 0))), 0), [model])
   const botsUnread = useMemo(() => model.items.filter((i) => i.bot && !i.archived && (i.unread || i.markedUnread)).length, [model])
   const archivedUnread = useMemo(() => model.items.filter((i) => i.archived && (i.unread || i.mutedUnread || i.markedUnread)).length, [model])
   const nets = useMemo(() => [...new Set(model.items.flatMap((i) => i.networks.map((n) => (n === 'sms' ? 'imessage' : n))))], [model])
@@ -76,8 +78,9 @@ export default function Inbox({ ctx, selected }) {
         <div className="chips">
           {/* icons instead of words, so the row stays short; the name shows on hover and to VoiceOver */}
           {[['all', 'inbox', 'All chats'], ['unread', 'unread', 'Unread'], ['groups', 'people', 'Groups'], ['bots', 'bot', 'Bots']].map(([f, icon, label]) => (
-            <button key={f} className={`chip icon-chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)} aria-pressed={filter === f} aria-label={label} title={label}>
+            <button key={f} className={`chip icon-chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(filter === f && f !== 'all' ? 'all' : f)} aria-pressed={filter === f} aria-label={f === 'unread' && unreadMsgs ? `Unread: ${unreadMsgs} messages` : label} title={label}>
               <Icon name={icon} size={17} />
+              {f === 'unread' && unreadMsgs > 0 && <span className="chip-n unread">{unreadMsgs > 999 ? '999+' : unreadMsgs}</span>}
               {f === 'bots' && botsUnread > 0 && <span className="chip-n unread">{botsUnread}</span>}
             </button>
           ))}

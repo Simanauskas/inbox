@@ -302,10 +302,33 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
   const { client, model } = ctx
   const press = useLongPress(onOpen)
   const box = useRef(null)
-  // the bar floats above the message (below it if the message is at the top of the screen)
-  const [below, setBelow] = useState(false)
+  // The bar floats above the message, else below it, else (a tall photo that fills the
+  // screen) over the message — always inside the visible part of the chat, so it can't end
+  // up off screen or behind the message box.
+  const bar_ = useRef(null)
+  const [pos, setPos] = useState(null)
   const [who, setWho] = useState(null) // the reaction tapped: show who put it
-  useLayoutEffect(() => { if (open && box.current) setBelow(box.current.getBoundingClientRect().top < 150) }, [open])
+  useLayoutEffect(() => {
+    if (!open || !box.current) { setPos(null); return }
+    const bub = box.current.querySelector('.bubble') || box.current
+    const tl = box.current.closest('.timeline')
+    const place = () => {
+      const r = bub.getBoundingClientRect()
+      const v = tl ? tl.getBoundingClientRect() : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+      const h = bar_.current?.offsetHeight || 100
+      const w = bar_.current?.offsetWidth || 300
+      const top = r.top - h - 6 >= v.top + 4 ? r.top - h - 6
+        : r.bottom + 6 + h <= v.bottom - 4 ? r.bottom + 6
+        : Math.max(v.top + 8, Math.min(r.top + 8, v.bottom - h - 8))
+      const left = Math.max(v.left + 6, Math.min(mine ? r.right - w : r.left, v.right - w - 6))
+      setPos({ top, left })
+    }
+    place()
+    const raf = requestAnimationFrame(place) // again once the bar has its real size
+    tl?.addEventListener('scroll', place, { passive: true })
+    window.addEventListener('resize', place)
+    return () => { cancelAnimationFrame(raf); tl?.removeEventListener('scroll', place); window.removeEventListener('resize', place) }
+  }, [open])
   const { ev, roomId, reactions } = en
   const room = client.rooms[roomId]
   const net = model.info[roomId]?.network
@@ -350,8 +373,9 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
         </div>
       )}
       {who && createPortal(<WhoReacted client={client} room={room} reactions={reactions} first={who} onClose={() => setWho(null)} />, document.body)}
-      {open && !ev.local && (
-        <div className={`actions ${below ? 'below' : 'above'}`} onClick={(e) => e.stopPropagation()} role="toolbar" aria-label="Message actions">
+      {open && !ev.local && createPortal(
+        <div ref={bar_} className="actions floating" style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: 'hidden' }}
+          onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} role="toolbar" aria-label="Message actions">
           {!deleted && !ro && (
             <div className="act-row">
               {bar.map((k) => <button key={k} onClick={() => onReact(k)}>{k}</button>)}
@@ -365,8 +389,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
             {c.body && !deleted && <button onClick={onCopy} aria-label="Copy" title="Copy"><Icon name="copy" size={22} /><span>Copy</span></button>}
             {onDelete && !deleted && !ro && <button className="danger" onClick={onDelete} aria-label="Delete for everyone" title="Delete for everyone"><Icon name="trash" size={22} /><span>Delete</span></button>}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   )
 }
@@ -1044,11 +1067,14 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
         </div>
       )}
       {menu === 'menu' && (
-        <div className="attach-menu">
-          <button onClick={() => { setMenu(null); openPicker() }}><Icon name="gallery" size={18} /> Photos & files</button>
-          {canPoll && <button onClick={() => setMenu('poll')}><Icon name="poll" size={18} /> Poll</button>}
-          {canLocation && <button onClick={shareLocation}><Icon name="pin" size={18} /> Location</button>}
-        </div>
+        <>
+          <div className="attach-scrim" onClick={() => setMenu(null)} />
+          <div className="attach-menu" role="menu">
+            <button role="menuitem" onClick={() => { setMenu(null); openPicker() }}><Icon name="gallery" size={18} /> Photos & files</button>
+            {canPoll && <button role="menuitem" onClick={() => setMenu('poll')}><Icon name="poll" size={18} /> Poll</button>}
+            {canLocation && <button role="menuitem" onClick={shareLocation}><Icon name="pin" size={18} /> Location</button>}
+          </div>
+        </>
       )}
       {menu === 'attach' && (
         <AttachSheet
@@ -1104,17 +1130,17 @@ function Composer({ ctx, item, target, replyTo, editing, onEdit, onCancelEdit, l
       ) : (
         <div key="compose" className={`compose-row${dragging ? ' dragging' : ''}`} {...dropProps}>
           {/* Phone: one paperclip that opens the attach sheet with your newest photos straight
-              away (like Telegram), plus File / Location / Poll tabs. Mac: + opens the file
-              picker, ··· has poll and location. */}
+              away (like Telegram), plus File / Location / Poll tabs. Mac: the same paperclip,
+              with a small menu above it (Photos & files · Poll · Location); drag or paste files too. */}
           {touch ? (
             <button className="icon-btn" onClick={() => { area.current?.blur(); setMenu(menu === 'attach' ? null : 'attach') }} aria-label="Attach photos, files, location" aria-expanded={menu === 'attach'}>
               <Icon name="clip" />
             </button>
           ) : (
-            <>
-              <button className="icon-btn" onClick={openPicker} aria-label="Attach files"><Icon name="plus" /></button>
-              {(canPoll || canLocation) && <button className="icon-btn" onClick={() => setMenu(menu ? null : 'menu')} aria-label="Poll, location" aria-expanded={!!menu}><Icon name="more" /></button>}
-            </>
+            <button className="icon-btn" onClick={() => (canPoll || canLocation ? setMenu(menu === 'menu' ? null : 'menu') : openPicker())}
+              aria-label="Attach photos, files, location, poll" title="Attach" aria-expanded={menu === 'menu'}>
+              <Icon name="clip" />
+            </button>
           )}
           <input ref={fileInput} type="file" multiple hidden onChange={onFiles} />
           <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" hidden onChange={onFiles} />

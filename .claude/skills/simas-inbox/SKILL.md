@@ -208,7 +208,8 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   /root on 3 Dec), patches `server/imessage2/*.patch`, `build-imessage2.sh`, the `imessage2`
   compose service and `data/imessage2` (hardware key, config). The built image did NOT come over
   in the 3 Dec server move: rebuild with `./build-imessage2.sh` (~30 min) before retrying. Retry
-  when OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix. The bridge did NOT redact
+  when OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix: `server/imessage2-watch.py`
+  checks both daily (cron 09:23 UTC) and Donna tells him in her chat when a commit or release mentions it. The bridge did NOT redact
   password messages — redact them yourself (`redaction_retention_period: 1h` now).
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only

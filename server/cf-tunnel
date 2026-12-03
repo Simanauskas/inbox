@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Manage public hostnames of the Inbox Cloudflare tunnel from sky's terminal.
+#
+#   cf-tunnel list
+#   cf-tunnel add    assistant.simas.fit http://assistant:8080
+#   cf-tunnel remove assistant.simas.fit
+#
+# Asks for the Global API Key each time (email simas@simanauskas.fit); nothing is saved on sky.
+# "add" keeps every existing hostname and creates the DNS record; running it twice is harmless.
+set -euo pipefail
+API=https://api.cloudflare.com/client/v4
+case "${1:-}" in list|add|remove) ;; *) sed -n 2,9p "$0"; exit 1 ;; esac
+
+# Nothing is stored: the Global API Key is asked for on every run (kept in his password manager).
+CF_EMAIL="${CF_EMAIL:-simas@simanauskas.fit}"
+[ -n "${CF_API_KEY:-}" ] || { read -rs -p "Global API Key (hidden): " CF_API_KEY; echo; }
+AUTH=(-H "X-Auth-Email: $CF_EMAIL" -H "X-Auth-Key: $CF_API_KEY")
+cf() { curl -sS "${AUTH[@]}" -H "Content-Type: application/json" "$@"; }
+ok() { jq -e '.success' >/dev/null <<<"$1" || { echo "Cloudflare said: $(jq -c '.errors' <<<"$1")"; exit 1; }; }
+
+# account and tunnel ids, from the tunnel token the Inbox stack already uses
+read -r ACCOUNT TUNNEL < <(grep '^CLOUDFLARE_TUNNEL_TOKEN=' /root/server/.env | cut -d= -f2- | base64 -d 2>/dev/null \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['a'], d['t'])")
+TURL="$API/accounts/$ACCOUNT/cfd_tunnel/$TUNNEL/configurations"
+
+config() { local r; r=$(cf "$TURL"); ok "$r"; jq '.result.config' <<<"$r"; }
+put() { local r; r=$(cf -X PUT "$TURL" -d "$(jq -n --argjson c "$1" '{config: $c}')"); ok "$r"; }
+zone() { local r; r=$(cf "$API/zones?name=${1#*.}"); ok "$r"; jq -r '.result[0].id // empty' <<<"$r"; }
+
+case "$1" in
+  list)
+    config | jq -r '.ingress[] | "\(.hostname // "(everything else)")  ->  \(.service)"' ;;
+  add)
+    HOST=${2:?host}; SERVICE=${3:?service, e.g. http://assistant:8080}
+    CUR=$(config)
+    NEW=$(jq --arg h "$HOST" --arg s "$SERVICE" \
+      '.ingress = ([.ingress[] | select(.hostname != null and .hostname != $h)] + [{hostname: $h, service: $s}]
+                   + [.ingress[] | select(.hostname == null)])' <<<"$CUR")
+    put "$NEW"; echo "Tunnel: $HOST -> $SERVICE"
+    Z=$(zone "$HOST"); [ -n "$Z" ] || { echo "No Cloudflare zone for $HOST"; exit 1; }
+    if [ "$(cf "$API/zones/$Z/dns_records?name=$HOST" | jq '.result | length')" = 0 ]; then
+      r=$(cf -X POST "$API/zones/$Z/dns_records" \
+        -d "$(jq -n --arg n "$HOST" --arg c "$TUNNEL.cfargotunnel.com" '{type:"CNAME", name:$n, content:$c, proxied:true}')")
+      ok "$r"; echo "DNS: $HOST -> tunnel"
+    else echo "DNS: $HOST already exists"; fi ;;
+  remove)
+    HOST=${2:?host}
+    NEW=$(config | jq --arg h "$HOST" '.ingress = [.ingress[] | select(.hostname != $h)]')
+    put "$NEW"; echo "Tunnel: removed $HOST"
+    Z=$(zone "$HOST")
+    for id in $(cf "$API/zones/$Z/dns_records?name=$HOST" | jq -r '.result[] | select(.content | endswith("cfargotunnel.com")) | .id'); do
+      ok "$(cf -X DELETE "$API/zones/$Z/dns_records/$id")"; echo "DNS: removed $HOST"
+    done ;;
+esac

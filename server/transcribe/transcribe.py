@@ -2,8 +2,8 @@
 
 Watches all his chats (as @s, through the double-puppet appservice). For every new voice
 message (and any older one the app asks for), it downloads the audio, transcribes it here
-on sky with Whisper (faster-whisper, large-v3-turbo, int8 on the CPU; the audio never leaves
-sky), then asks Claude to fix clearly misheard words (text only; his subscription, same token as
+on sky (the audio never leaves sky): Lithuanian with kmynas (local-ai's stt service), anything
+else with Whisper (faster-whisper, large-v3-turbo, int8 on the CPU), then asks Claude to fix clearly misheard words (text only; his subscription, same token as
 the reply suggestions). The result goes into room account data
 
     fit.simas.inbox.transcripts = {"t": {event_id: {"text", "lang", "raw"?, "at"}}, "requests": [...]}
@@ -27,10 +27,14 @@ USER = os.environ["USER_ID"]
 MODEL = os.environ.get("WHISPER_MODEL", "large-v3-turbo")
 THREADS = int(os.environ.get("WHISPER_THREADS", "4"))  # leave CPU for Synapse and the bridges
 MAX_SECONDS = 600
-# Dictation (his own Lithuanian) goes to kmynas, a Lithuanian model in local-ai's stt service on sky:
-# half Whisper's mistakes, good punctuation, about a second instead of 20+. Whisper if it's down.
-# Voice messages from others (any language) stay on Whisper. Empty DICTATE_STT = Whisper only.
-DICTATE_STT = os.environ.get("DICTATE_STT", "http://stt:8000/transcribe?model=kmynas")
+# Lithuanian goes to kmynas, a Lithuanian model in local-ai's stt service on sky: half Whisper's
+# mistakes, good punctuation, about a second instead of 20+. Whisper if it's down. Dictation is always
+# his Lithuanian; a voice message is too unless Whisper is sure it's another language (see language()).
+# Empty LOCAL_STT = Whisper only.
+LOCAL_STT = os.environ.get("LOCAL_STT", "http://stt:8000/transcribe?model=kmynas")
+SURE = 0.7  # Whisper's confidence needed to send a voice message past kmynas
+LANG_MODEL = os.environ.get("LANG_MODEL", "base")  # a small Whisper only to tell the language: 0.5 s, turbo takes 7
+SHORT = 5  # seconds; on shorter clips Whisper's language guess is wild (it called "Ir visi" English)
 TOKEN = re.search(r'^as_token:\s*"?([^"\s]+)"?', open(os.environ.get("AS_TOKEN_FILE", "/app/doublepuppet.yaml")).read(), re.M).group(1)
 TYPE = "fit.simas.inbox.transcripts"
 # Dictation: he records, but sends text. The app uploads the recording (not as a message) and
@@ -251,7 +255,7 @@ def whisper():
 def local_stt(path):
     """kmynas text for the recording, or None when the stt service isn't answering."""
     try:
-        req = urllib.request.Request(DICTATE_STT, data=open(path, "rb").read(), method="POST",
+        req = urllib.request.Request(LOCAL_STT, data=open(path, "rb").read(), method="POST",
                                      headers={"Content-Type": "application/octet-stream"})
         with urllib.request.urlopen(req, timeout=120) as r:
             d = json.loads(r.read())
@@ -259,6 +263,28 @@ def local_stt(path):
     except Exception as e:  # noqa: BLE001
         log("local stt failed, using Whisper:", str(e)[:150])
         return None
+
+
+_detector = None
+
+
+def detector():
+    global _detector
+    if _detector is None:
+        from faster_whisper import WhisperModel
+        _detector = WhisperModel(LANG_MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS, download_root="/models")
+    return _detector
+
+
+def language(path):
+    """'lt', or the other language when Whisper is sure (SURE) the voice message isn't Lithuanian.
+    His friends write in Lithuanian, so short clips and unsure guesses count as Lithuanian."""
+    from faster_whisper import decode_audio
+    a = decode_audio(path)
+    if len(a) < SHORT * 16000:
+        return "lt"
+    lang, prob, _ = detector().detect_language(a, vad_filter=True)
+    return lang if lang != "lt" and prob >= SURE else "lt"
 
 
 CLEANUP_SECONDS = 12  # about how long Claude's clean-up takes
@@ -277,8 +303,8 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
     # progress from the pieces wins when it's further. It waits at 88 % rather than claim
     # to be done early.
     t = time.time()
-    fast = bool(dictation and DICTATE_STT)
-    expect = [3 + dur * 0.1] if fast else [MIN_SECONDS + dur * RATE]
+    fast = bool(LOCAL_STT)
+    expect = [(3 if dictation else 4) + dur * 0.1] if fast else [MIN_SECONDS + dur * RATE]
     real = [0.0]
     stop = threading.Event()
 
@@ -299,13 +325,18 @@ def transcribe(ev, report=lambda pct, eta: None, dictation=False, room=None):
                 hints = hotwords(room)
             except Exception:  # noqa: BLE001
                 hints = None
+            other = None if dictation or not fast else language(path)
+            if other not in (None, "lt"):
+                fast = False
             local = local_stt(path) if fast else None
             if local is not None:
                 parts, lang = [local[0]], "lt"
                 dur = local[1] or dur
             else:
                 fast = False
-                segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True, hotwords=hints)
+                expect[0] = MIN_SECONDS + dur * RATE
+                segs, info = whisper().transcribe(path, beam_size=5, vad_filter=True, hotwords=hints,
+                                                  language=other if other not in (None, "lt") else None)
                 lang = info.language
                 if info.duration:
                     dur = info.duration
@@ -471,4 +502,5 @@ def main():
 
 if __name__ == "__main__":
     whisper()  # load once at start
+    detector()
     main()

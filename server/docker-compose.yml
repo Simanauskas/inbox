@@ -195,7 +195,7 @@ services:
       synapse: { condition: service_healthy }
     profiles: [people]
 
-  # Voice messages → text (Whisper here on sky, then Claude fixes misheard words).
+  # Voice messages → text on sky: Lithuanian via kmynas (local-ai stt), other languages via Whisper; then Claude fixes misheard words.
   transcribe:
     logging: *logging
     build: ./transcribe

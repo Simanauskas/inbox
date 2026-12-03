@@ -143,18 +143,8 @@ services:
       synapse: { condition: service_healthy }
     profiles: [contacts]
 
-  # Reply suggestions in his style: a small open-source model (Ollama) on this server,
-  # learning from his real replies (server/suggest). No chat text leaves the server.
-  ollama:
-    logging: *logging
-    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.16}
-    restart: unless-stopped
-    volumes: [./data/ollama:/root/.ollama]
-    environment:
-      OLLAMA_KEEP_ALIVE: 5m
-      OLLAMA_NUM_PARALLEL: "1"
-    profiles: [suggest]
-
+  # Reply suggestions in his style, learning from his real replies (server/suggest). The local model
+  # (Ollama) is its own project now: /root/projects/local-ai, reached at http://ollama:11434.
   suggest:
     logging: *logging
     build: ./suggest
@@ -178,7 +168,6 @@ services:
       - ./data/suggest:/state
     depends_on:
       synapse: { condition: service_healthy }
-      ollama: { condition: service_started }
     profiles: [suggest]
 
   # The people he knows (circles, connection strength, work, facts) learned from his chats

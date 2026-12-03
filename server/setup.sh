@@ -314,8 +314,8 @@ docker compose up -d
 
 if [ "${SUGGEST:-}" = 1 ]; then
   say "Reply suggestions: fetching the models (first time: a few GB)"
-  docker compose exec -T ollama ollama pull "${SUGGEST_MODEL:-gemma3:4b}" >/dev/null
-  docker compose exec -T ollama ollama pull "${SUGGEST_EMBED_MODEL:-bge-m3}" >/dev/null
+  docker exec local-ai-ollama-1 ollama pull "${SUGGEST_MODEL:-gemma3:4b}" >/dev/null
+  docker exec local-ai-ollama-1 ollama pull "${SUGGEST_EMBED_MODEL:-bge-m3}" >/dev/null
   if [ ! -f "$DATA/suggest/suggest.db" ]; then
     say "Reply suggestions: learning from your chat history (runs in the background)"
     nohup docker compose run --rm -T suggest python /app/suggest.py --backfill > "$DATA/suggest-backfill.log" 2>&1 &

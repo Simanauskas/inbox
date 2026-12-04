@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { PEOPLE_TYPE } from '../matrix.js'
-import { normConfig, isDisplayable, clearCustomName } from '../people.js'
+import { normConfig, isDisplayable, clearCustomName, renamePerson } from '../people.js'
 import { missingFromCard, vcard, normalizePhone } from '../contacts.js'
 import { networkInfo } from '../networks.js'
 import { Icon } from './common.jsx'
@@ -100,6 +100,11 @@ export function ConfirmCard({ ctx, item, suggestion, onClose }) {
       setRid(await requestChange(client, suggestion.kind === 'add'
         ? { kind: 'create', name: name.trim(), phones, emails }
         : { kind: 'update', href: suggestion.href, phones, emails }))
+      // A card with no number or email can't be matched back to this chat, so its name would
+      // never show here: name the thread after it too (e.g. Messenger-only "Ieva" → "Ieva Želvytė").
+      if (suggestion.kind === 'add' && !phones.length && !emails.length && item?.kind === 'person' && name.trim() !== item.name) {
+        await client.setAccountData(PEOPLE_TYPE, renamePerson(client.accountData[PEOPLE_TYPE], item, name.trim()))
+      }
       onClose() // sky saves it within ~20 s; the contact page shows how it went
     } catch (e) { setErr(e.message) }
   }

@@ -375,7 +375,7 @@ function Main({ session, onLogout }) {
     if (r.view === 'm' && it) return <MediaPage key={it.key} ctx={c} item={it} />
     if (r.view === 'merge') return <Merge ctx={c} />
     if (r.view === 'settings') return <Settings ctx={c} />
-    if (r.view === 'search') return <Search ctx={c} />
+    if (r.view === 'search') return <Search key={r.arg || 'all'} ctx={c} scope={it} />
     if (r.view === 'lists') return <ListsPage ctx={c} />
     if (r.view === 'people') return <PeoplePage ctx={c} />
     if (r.view === 'list' && r.arg) return <ListPage key={r.arg} ctx={c} id={r.arg} />

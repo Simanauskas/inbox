@@ -4,7 +4,7 @@ import { haptic, touchUI, isNative, pickPhotos, openExternal, donateConversation
 import { sendLatestPhotos, LatestPhotos } from '../donnaPhotos.jsx'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
-import { go, back } from '../router.js'
+import { go, back, takeJump } from '../router.js'
 import { chooseChannel, mergedTimeline, stripReply, previewText, cleanName, deliveryStatus, normConfig, canEdit, canDelete, pollOf, tallyPoll, POLL_START, linkRoom } from '../people.js'
 import { historyTarget, startIMessage } from '../imessage.js'
 import { markdownToHtml, mentionQuery, wordFixes } from '../format.js'
@@ -61,13 +61,62 @@ export default function Thread({ ctx, item }) {
     setLoading(false)
   }
 
-  // fill the screen with history on open (a few pages at most, so it can't run on through
-  // years of history when those pages hold little to show)
+  // Fill the screen with history on open. A person on several apps shows messages only
+  // back to where every app's history is loaded, so this can take a few pages (an app whose
+  // newest page is all joins/receipts holds the rest back). Capped so it can't run forever.
   const fills = useRef({ key: null, n: 0 })
   useEffect(() => {
     if (fills.current.key !== item.key) fills.current = { key: item.key, n: 0 }
-    if (entries.length < 25 && hasMore && !loading && fills.current.n < 4) { fills.current.n++; loadOlder() }
+    if (entries.length < 25 && hasMore && !loading && !finding && fills.current.n < 40) { fills.current.n++; loadOlder() }
   })
+
+  // Jump to a message found in search: load history back to it (in its chat, and in the
+  // person's other chats so the merged timeline reaches that far), then show it in the
+  // middle with the messages around it, highlighted for a moment.
+  const [finding, setFinding] = useState(false)
+  const [flash, setFlash] = useState(null)
+  useEffect(() => {
+    let on = true
+    const run = async () => {
+      if (!live) return // a copy drawn under another page: leave the jump to the open chat
+      const t = takeJump(item.key)
+      if (!t) return
+      setFinding(true)
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+      for (let i = 0; i < 400 && on; i++) {
+        const r = client.rooms[t.roomId]
+        if (!r) break
+        const ev = r.byId[t.eventId]
+        const { cutoff } = mergedTimeline(item, client.rooms)
+        if (ev && ev.origin_server_ts >= cutoff) break
+        let id = ev || r.reachedStart ? null : t.roomId
+        if (!id) {
+          // the chat holding the merged view back: its loaded history ends most recently
+          const oldest = (x) => x.timeline.find((e) => !e.local)?.origin_server_ts ?? Infinity
+          id = item.rooms.map((x) => client.rooms[x]).filter((x) => x && !x.reachedStart).sort((a, b) => oldest(b) - oldest(a))[0]?.id
+        }
+        if (!id) break
+        if (client.rooms[id].paginating) { await sleep(150); continue }
+        try { await client.paginate(id, 100) } catch { break }
+      }
+      if (!on) return
+      setFinding(false)
+      if (client.rooms[t.roomId]?.byId[t.eventId]) setFlash(t.eventId)
+      else setNotice("Couldn't find that message in this chat's history")
+    }
+    run()
+    window.addEventListener('inbox:jump', run)
+    return () => { on = false; window.removeEventListener('inbox:jump', run) }
+  }, [item.key])
+  useLayoutEffect(() => {
+    if (!flash) return
+    const el = scroller.current?.querySelector(`[data-eid="${CSS.escape(flash)}"]`)
+    if (!el) return
+    atBottom.current = false
+    el.scrollIntoView({ block: 'center' })
+    const t = setTimeout(() => setFlash(null), 2500)
+    return () => clearTimeout(t)
+  }, [flash, entries.length])
   // Scrolling to the top loads one more page; the next one only after you've scrolled
   // away from the top and back. (The browser keeps the view pinned at the top while older
   // messages go in above, which used to load page after page by itself.)
@@ -168,7 +217,10 @@ export default function Thread({ ctx, item }) {
 
   return (
     <div className="page thread">
-      <TopBar onBack={back} right={<CallButton item={item} model={model} />}>
+      <TopBar onBack={back} right={<>
+        <button className="icon-btn" onClick={() => go('search', item.key)} aria-label={`Search in this chat with ${item.name}`} title="Search in this chat"><Icon name="search" /></button>
+        <CallButton item={item} model={model} />
+      </>}>
         <div className="thread-head">
           <button className="thread-avatar" onClick={() => go('p', item.key)} aria-label={`About ${item.name}`}>
             <Avatar client={client} mxc={item.avatarUrl} name={item.name} size={36} />
@@ -199,7 +251,8 @@ export default function Thread({ ctx, item }) {
       {notice && <div className="contact-prompt"><span>{notice}</span><button className="icon-btn" onClick={() => setNotice(null)} aria-label="Close"><Icon name="close" size={16} /></button></div>}
       <div className="timeline" ref={scroller} onScroll={onScroll} onClick={() => setActive(null)}>
        <div className="timeline-inner">
-        {hasMore ? <div className="older">{loading ? <div className="spinner small" /> : <button onClick={loadOlder}>Load older messages</button>}</div>
+        {finding ? <div className="older"><div className="spinner small" /> <span className="muted small">Finding the message…</span></div>
+          : hasMore ? <div className="older">{loading ? <div className="spinner small" /> : <button onClick={loadOlder}>Load older messages</button>}</div>
           : <div className="older muted">Start of your history</div>}
         {entries.map((en, idx) => {
           const prev = entries[idx - 1]
@@ -218,6 +271,7 @@ export default function Thread({ ctx, item }) {
                 status={en.ev.sender === me ? deliveryStatus(rooms[en.roomId], en.ev, me) : null}
                 seenHere={en.ev.event_id === lastSeenId}
                 open={active === en.ev.event_id}
+                flash={flash === en.ev.event_id}
                 onOpen={() => setActive(en.ev.event_id)}
                 onReply={() => { setReplyTo(en); setEditing(null); setActive(null) }}
                 onCopy={() => { setActive(null); copyText(stripReply(en.ev.content?.body || '')).then((ok) => toast(ok ? 'Copied' : "Couldn't copy")) }}
@@ -299,7 +353,7 @@ function useLongPress(onLong, ms = 420) {
   }
 }
 
-function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAvatar, status, seenHere, open, onOpen, onReply, onCopy, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
+function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAvatar, status, seenHere, open, flash, onOpen, onReply, onCopy, onEdit, onReact, onMore, onForward, onDelete, onVote, quick }) {
   const { client, model } = ctx
   const press = useLongPress(onOpen)
   const box = useRef(null)
@@ -344,7 +398,7 @@ function Bubble({ ctx, en, mine, first, last, showNet, multi, showSender, withAv
   const senderName = cleanName(room?.members[ev.sender]?.displayname || ev.sender)
 
   return (
-    <div ref={box} className={`msg ${mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${notice ? 'notice' : ''} ${open ? 'open' : ''} ${withAvatar ? 'with-avatar' : ''} ${ev.status === 'uploading' ? 'uploading' : ''}`} style={{ '--net': networkInfo(net).color }}>
+    <div ref={box} data-eid={ev.event_id} className={`msg ${flash ? 'flash' : ''} ${mine ? 'out' : 'in'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${notice ? 'notice' : ''} ${open ? 'open' : ''} ${withAvatar ? 'with-avatar' : ''} ${ev.status === 'uploading' ? 'uploading' : ''}`} style={{ '--net': networkInfo(net).color }}>
       {showNet && <div className="msg-net"><NetBadge net={net} label /></div>}
       {showSender && <div className="msg-sender" style={{ color: nameColor(senderName) }}>{senderName}</div>}
       {/* groups: the sender's photo beside the last message of their run (like WhatsApp / iMessage) */}

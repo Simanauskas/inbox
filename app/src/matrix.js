@@ -837,10 +837,12 @@ export class Client {
     await this.api('PUT', `/_matrix/client/v3/user/${enc(this.userId)}/account_data/${type}`, content)
   }
 
-  search(term) {
-    return this.api('POST', '/_matrix/client/v3/search', {
-      search_categories: { room_events: { search_term: term, order_by: 'recent', keys: ['content.body'] } },
-    }).then((r) => r.search_categories?.room_events?.results || [])
+  // roomIds: only these chats (searching inside one person's or group's thread)
+  search(term, roomIds = null) {
+    const room_events = { search_term: term, order_by: 'recent', keys: ['content.body'] }
+    if (roomIds?.length) room_events.filter = { rooms: roomIds }
+    return this.api('POST', '/_matrix/client/v3/search', { search_categories: { room_events } })
+      .then((r) => r.search_categories?.room_events?.results || [])
   }
 
   async createDM(userId) {

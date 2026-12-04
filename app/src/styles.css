@@ -910,3 +910,7 @@ html[data-theme] .inbox .brand-logo { background: var(--accent); }
 .composer .attach-menu button { border: 0; background: none; border-radius: 8px; padding: 8px 12px; gap: 10px; width: 100%; justify-content: flex-start; }
 .composer .attach-menu button:hover { background: var(--surface-2, var(--bg)); }
 .compose-row .icon-btn:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+/* a message opened from search: highlighted for a moment */
+.msg.flash .bubble { animation: msg-flash 2.4s ease-out; }
+@keyframes msg-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.older .muted.small { margin-left: 8px; }

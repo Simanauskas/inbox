@@ -9,3 +9,9 @@ export const openFresh = (hash) => { if (location.hash !== hash) { freshNext = t
 export const takeFresh = () => { const f = freshNext; freshNext = false; return f }
 export const setHomeUnder = (v) => { homeUnder = v }
 export const back = () => { if (homeUnder || !(history.length > 1 && location.hash)) go('inbox'); else history.back() }
+
+// Opening a message from search: the chat jumps to it (loading history back to it) and
+// shows it with the messages around it. Search sets it, the chat takes it once.
+let jumpTarget = null
+export const jumpTo = (t) => { jumpTarget = t; window.dispatchEvent(new Event('inbox:jump')) }
+export const takeJump = (key) => { if (jumpTarget?.key !== key) return null; const t = jumpTarget; jumpTarget = null; return t }

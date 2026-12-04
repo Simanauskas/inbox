@@ -31,7 +31,9 @@ export function historyTarget(item, rooms) {
 
 // The new bridge's own chat (where you type its commands)
 export function iMessageConnection(rooms) {
-  return Object.values(rooms).find((r) => r.membership === 'join' && !r.archive &&
+  // (a chat the bridge opened says who it is with in its bridge info; the command chat doesn't,
+  // which tells it apart from the chat with yourself, where also only you and the bot are)
+  return Object.values(rooms).find((r) => r.membership === 'join' && !r.archive && !r.bridge?.channel?.id &&
     Object.entries(r.members || {}).some(([uid, m]) => uid.startsWith(BOT) && m.membership === 'join') &&
     !Object.keys(r.members || {}).some((uid) => uid.startsWith(GHOST))) || null
 }
@@ -39,11 +41,17 @@ export function iMessageConnection(rooms) {
 // A live one-to-one iMessage chat with this number or email
 export function isIMessageChatWith(room, target) {
   if (!room || room.membership !== 'join' || room.archive) return false
+  const t = normTarget(target)
+  if (!t) return false
+  // the bridge says who the chat is with ("tel:+370…" / "mailto:…"). This also finds the chat
+  // with yourself, which has no contact account in it (you are on both ends).
+  const b = room.bridge
+  if (b?.bridgebot?.startsWith(BOT) && (b['com.beeper.room_type.v2'] || b['com.beeper.room_type']) === 'dm' && b.channel?.id) {
+    return normTarget(String(b.channel.id).replace(/^(tel|mailto|sms):/i, '')) === t
+  }
   const joined = Object.entries(room.members || {}).filter(([, m]) => m.membership === 'join').map(([uid]) => uid)
   const ghosts = joined.filter((uid) => uid.startsWith(GHOST))
   if (ghosts.length !== 1 || joined.length > 3) return false
-  const t = normTarget(target)
-  if (!t) return false
   const uid = ghosts[0]
   if (t.startsWith('+')) {
     const ph = phoneFromUser(uid)

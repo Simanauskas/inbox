@@ -30,6 +30,7 @@ test('iMessageConnection is the new bridge bot chat, not a portal or the old bri
   const rooms = {
     old: { id: 'old', membership: 'join', members: join(me, '@imessagebot:matrix.simas.fit') },
     portal: { id: 'portal', membership: 'join', members: join(me, '@imessage2bot:matrix.simas.fit', ilonaGhost) },
+    self: { id: 'self', membership: 'join', members: join(me, '@imessage2bot:matrix.simas.fit'), bridge: { bridgebot: '@imessage2bot:matrix.simas.fit', channel: { id: 'mailto:simas@simanauskas.fit' } } },
     mgmt: { id: 'mgmt', membership: 'join', members: join(me, '@imessage2bot:matrix.simas.fit') },
   }
   assert.equal(iMessageConnection(rooms).id, 'mgmt')
@@ -46,6 +47,20 @@ test('isIMessageChatWith matches the live 1:1 chat by number or email', () => {
   assert.equal(isIMessageChatWith(group, '+37064149556'), false)
   // the old bridge's ghost is not a live chat
   assert.equal(isIMessageChatWith({ membership: 'join', members: join(me, '@imessage_37064149556:matrix.simas.fit') }, '+37064149556'), false)
+})
+
+test('isIMessageChatWith finds the chat with yourself by the bridge channel (no contact account in it)', () => {
+  const self = {
+    membership: 'join', members: join(me, '@imessage2bot:matrix.simas.fit'),
+    bridge: { bridgebot: '@imessage2bot:matrix.simas.fit', 'com.beeper.room_type.v2': 'dm', channel: { id: 'mailto:simas@simanauskas.fit' } },
+  }
+  assert.equal(isIMessageChatWith(self, 'Simas@Simanauskas.fit'), true)
+  assert.equal(isIMessageChatWith(self, 'rokas@gmail.com'), false)
+  const tel = { ...self, bridge: { ...self.bridge, channel: { id: 'tel:+37064149556' } } }
+  assert.equal(isIMessageChatWith(tel, '+370 641 49556'), true)
+  // the old bridge's rooms never count
+  const old = { ...self, bridge: { bridgebot: '@imessagebot:matrix.simas.fit', 'com.beeper.room_type': 'dm', channel: { id: 'mailto:simas@simanauskas.fit' } } }
+  assert.equal(isIMessageChatWith(old, 'simas@simanauskas.fit'), false)
 })
 
 test('startIMessage sends start-chat to the bridge and waits for the chat', async () => {

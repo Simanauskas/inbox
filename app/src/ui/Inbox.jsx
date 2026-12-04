@@ -15,7 +15,6 @@ export default function Inbox({ ctx, selected }) {
   const [menu, setMenu] = useState(false)
   const [showEmpty, setShowEmpty] = useState(false)
 
-  // SMS chats are under the iM filter, so the filter row stays on one line
   const listCount = Object.keys(model.config.lists || {}).length
   const archivedCount = useMemo(() => model.items.filter((i) => i.archived).length, [model])
   const historyCount = useMemo(() => model.items.filter((i) => i.history).length, [model])
@@ -23,7 +22,7 @@ export default function Inbox({ ctx, selected }) {
   const unreadMsgs = useMemo(() => model.items.reduce((n, i) => (i.archived || i.bot || i.history ? n : n + ((i.unread || 0) + (i.mutedUnread || 0) || (i.markedUnread ? 1 : 0))), 0), [model])
   const botsUnread = useMemo(() => model.items.filter((i) => i.bot && !i.archived && (i.unread || i.markedUnread)).length, [model])
   const archivedUnread = useMemo(() => model.items.filter((i) => i.archived && (i.unread || i.mutedUnread || i.markedUnread)).length, [model])
-  const nets = useMemo(() => [...new Set(model.items.flatMap((i) => i.networks.map((n) => (n === 'sms' ? 'imessage' : n))))], [model])
+  const nets = useMemo(() => [...new Set(model.items.flatMap((i) => i.networks))], [model])
   const items = useMemo(() => {
     const nq = normName(q)
     return model.items.filter((i) => {
@@ -34,7 +33,8 @@ export default function Inbox({ ctx, selected }) {
       if (filter === 'bots') { if (!i.bot) return false } else if (i.bot && !nq && filter !== 'archived' && filter !== 'history') return false
       if (filter === 'unread' && !i.unread && !i.mutedUnread && !i.markedUnread) return false
       if (filter === 'groups' && i.kind !== 'group') return false
-      if (net && !i.networks.includes(net) && !(net === 'imessage' && i.networks.includes('sms'))) return false
+      // iMessage and SMS are separate: an Android friend you only text is not on iMessage
+      if (net && !i.networks.includes(net)) return false
       return !nq || normName(i.name).includes(nq)
     })
   }, [model, q, filter, net])

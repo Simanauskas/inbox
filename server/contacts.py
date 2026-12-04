@@ -213,6 +213,9 @@ def parse_vcard(text):
     out = {"n": n.strip(), "p": phones, "e": emails, "d": d}
     if users:
         out["u"] = users
+    keys = profile_keys([";".join([nm, *pr]) + ":" + v for _, nm, pr, v in raw if nm in ("X-SOCIALPROFILE", "URL")])
+    if keys:
+        out["k"] = sorted(keys)
     return out
 
 
@@ -269,6 +272,7 @@ def refresh(force=False):
     if not contacts:
         log(f"{source} returned no contacts; leaving the app's copy as it is")
         return
+    contacts = [{k: v for k, v in c.items() if k != "k"} for c in contacts]  # profile keys are for the link pass only
     contacts.sort(key=lambda c: (c["n"], c.get("id") or ""))
     payload = json.dumps({"v": 1, "source": source, "contacts": contacts}, ensure_ascii=False, separators=(",", ":")).encode()
     digest = hashlib.sha256(payload).hexdigest()
@@ -315,16 +319,113 @@ def fb_profile(fbid):
 
 def inbox_id_lines(users):
     """Link the card to the person's chats in Inbox: one X-INBOX-ID per chat account (invisible in
-    Contacts, kept by iCloud), plus a Facebook profile for Messenger accounts (shown in Contacts)."""
-    out = []
-    for u in users:
-        if not GHOST.match(u) or u.startswith("@fbh_"):
-            continue
-        out.append(f"X-INBOX-ID:{u}")
-        m = re.match(r"^@facebook_(\d+):", u)
-        if m:
-            out.append(fb_profile(m.group(1)))
-    return out
+    Contacts, kept by iCloud). The visible profiles are added by enrich_card."""
+    return [f"X-INBOX-ID:{u}" for u in users if GHOST.match(u) and not u.startswith("@fbh_")]
+
+
+# --- visible profiles: Messenger, Instagram, WhatsApp, Telegram, openable from Contacts ----------
+
+PROFILES_FILE = os.path.join(os.path.dirname(STATE) or ".", "profiles.json")  # from contacts-profiles.sh
+
+
+def load_profiles():
+    try:
+        return json.load(open(PROFILES_FILE))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def ghost_parts(u):
+    local = re.sub(r"=([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), u[1:].split(":")[0])
+    net, _, rest = local.partition("_")
+    return net, rest
+
+
+def profile_for(u, prof):
+    """(key, line) for the profile that opens this chat account's app, or None. Lines as Apple and
+    the apps write them; "ITEM." becomes a free itemN. group (for a labelled link)."""
+    net, rest = ghost_parts(u)
+    if net == "facebook" and rest.isdigit():
+        return "fb:" + rest, fb_profile(rest)
+    if net == "instagram":
+        un = (prof.get("ig") or {}).get(rest)
+        if un:
+            return "ig:" + un.lower(), f"X-SOCIALPROFILE;type=instagram;x-user={un}:https://www.instagram.com/{un}"
+    if net == "whatsapp":
+        num = rest if rest.isdigit() else (prof.get("lid") or {}).get(rest[4:]) if rest.startswith("lid-") else None
+        if num and len(num) >= 8:
+            return "wa:" + num[-9:], (f"X-SOCIALPROFILE;type=WhatsApp;x-user=+{num};x-userid={num}@s.whatsapp.net;"
+                                      f"x-teamidentifier=57T9237FN3;x-bundleidentifiers=net.whatsapp.WhatsApp:x-apple:+{num}")
+    if net == "telegram" and rest.isdigit():
+        return "tg:" + rest, [f"ITEM.URL:tg://user?id={rest}", "ITEM.X-ABLabel:Telegram"]
+    return None
+
+
+def profile_keys(lines):
+    """Which profiles a card already has (also ones the apps or he added himself)."""
+    keys = set()
+    for l in lines:
+        low = l.lower()
+        if "socialprofile" in low or l.split(":", 1)[0].upper().endswith("URL"):
+            for m in re.finditer(r"(?:x-userid=|profile\.php\?id=)(\d+)", l):
+                if "facebook" in low:
+                    keys.add("fb:" + m.group(1))
+            m = re.search(r"instagram\.com/([A-Za-z0-9._]+)", l) or (re.search(r"x-user=([A-Za-z0-9._]+)", l) if "instagram" in low else None)
+            if m:
+                keys.add("ig:" + m.group(1).lower())
+            if "whatsapp" in low:
+                for m in re.finditer(r"\+?[\d ()-]{8,}", l):
+                    d = re.sub(r"\D", "", m.group())
+                    if len(d) >= 8:
+                        keys.add("wa:" + d[-9:])
+            m = re.search(r"tg://user\?id=(\d+)", l)
+            if m:
+                keys.add("tg:" + m.group(1))
+    return keys
+
+
+def enrich_card(href, users, prof=None):
+    """Add the missing X-INBOX-ID lines and openable profiles for these chat accounts. Returns what was added."""
+    prof = load_profiles() if prof is None else prof
+    for _ in range(2):
+        status, headers, data = dav("GET", href)
+        if status != 200:
+            raise RuntimeError(f"couldn't read the contact (HTTP {status})")
+        etag = headers.get("ETag") or headers.get("Etag") or headers.get("etag")
+        text = data.decode()
+        nl = "\r\n" if "\r\n" in text else "\n"
+        lines = list(unfold(text))
+        have_ids = {l.split(":", 1)[1].strip() for l in lines if l.upper().startswith("X-INBOX-ID:")}
+        have = profile_keys(lines)
+        item = max([int(m.group(1)) for l in lines for m in [re.match(r"^item(\d+)\.", l, re.I)] if m] + [0])
+        add, what = [], []
+        for u in dict.fromkeys(users):
+            if not GHOST.match(u) or u.startswith("@fbh_"):
+                continue
+            if u not in have_ids:
+                add.append(f"X-INBOX-ID:{u}")
+                have_ids.add(u)
+            pf = profile_for(u, prof)
+            if pf and pf[0] not in have:
+                key, line = pf
+                for l in ([line] if isinstance(line, str) else line):
+                    if l.startswith("ITEM."):
+                        l = f"item{item + 1}." + l[5:]
+                    add.append(l)
+                if not isinstance(line, str):
+                    item += 1
+                have.add(key)
+                what.append(key.split(":")[0])
+        if not add:
+            return []
+        idx = text.rstrip().rfind("END:VCARD")
+        new = text[:idx] + nl.join(add) + nl + "END:VCARD" + nl
+        status, _, _ = dav("PUT", href, new.encode(), headers={"If-Match": etag} if etag else {})
+        if status in (200, 201, 204):
+            return what or ["link"]
+        if status != 412:
+            raise RuntimeError(f"iCloud refused the change (HTTP {status})")
+    raise RuntimeError("the contact kept changing; try again")
 
 
 def esc(v):
@@ -479,6 +580,11 @@ def create_card(name, phones, emails, users=()):
     status, _, _ = dav("PUT", href, card.encode(), headers={"If-None-Match": "*"})
     if status not in (200, 201, 204):
         raise RuntimeError(f"iCloud refused the new contact (HTTP {status})")
+    if users:
+        try:
+            enrich_card(href, users)
+        except Exception as e:  # the card is there; profiles come with the next link pass
+            log(f"profiles for the new contact: {e}")
     return "created"
 
 
@@ -583,6 +689,8 @@ def process_requests():
                 msg = edit_card(r["href"], r["changes"])
             elif r.get("kind") == "update" and r.get("href"):
                 msg = update_card(r["href"], phones, emails, users)
+                if users and enrich_card(r["href"], users) and msg == "already on the card":
+                    msg = "updated"
             elif r.get("kind") == "create" and r.get("name"):
                 msg = create_card(r["name"].strip(), phones, emails, users)
             else:
@@ -641,17 +749,25 @@ def name_key(s):
     return " ".join(sorted(re.findall(r"[^\W_]+", s.lower())))
 
 
-def room_ghosts(room_id):
-    try:
-        members = matrix("GET", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room_id)}/joined_members").get("joined", {})
-    except urllib.error.HTTPError:
-        return []
-    return [u for u in members if u != USER and GHOST.match(u) and not u.startswith("@fbh_")]
+def dm_rooms():
+    """{room id: (ghost, its display name)} for every one-to-one chat you're in (bridged ones)."""
+    out = {}
+    for rid in matrix("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []):
+        try:
+            members = matrix("GET", f"/_matrix/client/v3/rooms/{urllib.parse.quote(rid)}/joined_members").get("joined", {})
+        except urllib.error.HTTPError:
+            continue
+        ghosts = [u for u in members if u != USER and GHOST.match(u) and not u.startswith("@fbh_")]
+        if len(ghosts) == 1 and len(members) <= 3:
+            out[rid] = (ghosts[0], (members[ghosts[0]] or {}).get("display_name") or "")
+    return out
 
 
 def link_pass(dry=False):
-    """For each saved person tied to exactly one card by phone, email or an earlier link, add the
-    person's missing chat accounts to that card. Returns how many cards changed."""
+    """Tie chats to cards and write the chat accounts (X-INBOX-ID) and openable profiles onto them.
+    Each saved person (all their chats together) and each other one-to-one chat is tied to a card when
+    exactly one card fits: by a link already on it (or remembered), phone number or email, or else, for
+    apps without numbers, by a full name only one card has. Returns how many cards changed."""
     if not (ICLOUD_USER and ICLOUD_PASS):
         return 0
     contacts, _ = icloud_contacts(bare=True)
@@ -665,7 +781,7 @@ def link_pass(dry=False):
             by_email.setdefault(e, set()).add(c["id"])
         for u in c.get("u", []):
             by_user.setdefault(u, set()).add(c["id"])
-        by_name.setdefault(name_key(c["n"]), []).append(c)
+        by_name.setdefault(name_key(c["n"]), set()).add(c["id"])
     cards = {c["id"]: c for c in contacts}
     try:
         remembered = json.load(open(LINKS_FILE))
@@ -677,16 +793,23 @@ def link_pass(dry=False):
         remembered[key] = list(dict.fromkeys(remembered.get(key, []) + c.get("u", [])))
         for u in remembered[key]:
             by_user.setdefault(u, set()).add(c["id"])
+
+    dms = dm_rooms()
     people = (account_data(PEOPLE).get("people") or {})
+    units, taken = [], set()
+    for p in people.values():  # a saved person: all their chats together
+        rooms = [r for r in p.get("rooms") or [] if r in dms]
+        taken.update(p.get("rooms") or [])
+        if rooms:
+            names = [dms[r][1] for r in rooms] + ([p.get("name")] if p.get("nameSource") == "user" else [])
+            units.append(([dms[r][0] for r in rooms], names))
+    for rid, (g, dn) in dms.items():  # chats not combined into a person
+        if rid not in taken:
+            units.append(([g], [dn]))
+
+    prof = load_profiles()
     changed = 0
-    for p in people.values():
-        ghosts = []
-        for rid in p.get("rooms") or []:
-            g = room_ghosts(rid)
-            if len(g) == 1:  # one-to-one chats only
-                ghosts.append(g[0])
-        if not ghosts:
-            continue
+    for ghosts, names in units:
         found = set()
         for u in ghosts:
             found |= by_user.get(u, set())
@@ -696,26 +819,37 @@ def link_pass(dry=False):
             em = ghost_email(u)
             if em:
                 found |= by_email.get(em, set())
-        if not found and p.get("nameSource") == "user":
-            # a card saved from Inbox with only a name (no number or email to match): same full name
-            same = [c for c in by_name.get(name_key(p.get("name")), []) if not (c["p"] or c["e"] or c.get("u"))]
-            if len(same) == 1 and " " in name_key(p.get("name")):
-                found = {same[0]["id"]}
+        how = "number/email/link"
+        if not found:
+            # no number or email in common: a full name (2+ words) that exactly one card has
+            fits = set()
+            for n in names:
+                k = name_key(re.sub(r"[^\w\s'-]", " ", n or ""))
+                if len(k.split()) >= 2 and len(by_name.get(k, ())) == 1:
+                    fits |= by_name[k]
+            found, how = fits, "name"
         if len(found) != 1:
             continue  # no card, or several (ambiguous): leave it
-        card = cards[found.pop()]
-        missing = [u for u in dict.fromkeys(ghosts) if u not in card.get("u", [])]
-        if not missing:
+        card = cards[next(iter(found))]
+        ghosts = list(dict.fromkeys(ghosts))
+        new_ids = [u for u in ghosts if u not in card.get("u", [])]
+        want = {pf[0] for u in ghosts for pf in [profile_for(u, prof)] if pf}
+        if not new_ids and want <= set(card.get("k", [])):
             continue
-        log(f"link {card['n']}: +{len(missing)} chat account(s)" + (" (dry run)" if dry else ""))
-        if not dry:
-            try:
-                update_card(card["id"], [], [], missing)
-                key = uid_of(card["id"])
-                remembered[key] = list(dict.fromkeys(remembered.get(key, []) + missing))
+        if dry:
+            log(f"link {card['n']} ({how}): +{len(new_ids)} account(s), profiles {sorted(k.split(':')[0] for k in want - set(card.get('k', [])))} (dry run)")
+            continue
+        try:
+            what = enrich_card(card["id"], ghosts, prof)
+            if what:
                 changed += 1
-            except Exception as e:
-                log(f"link {card['n']} failed: {e}")
+                log(f"link {card['n']} ({how}): {', '.join(what)}")
+            key = uid_of(card["id"])
+            remembered[key] = list(dict.fromkeys(remembered.get(key, []) + ghosts))
+            card.setdefault("u", []).extend(new_ids)
+            card["k"] = list(set(card.get("k", [])) | want)
+        except Exception as e:
+            log(f"link {card['n']} failed: {e}")
     if not dry:
         live = {uid_of(c["id"]) for c in contacts}
         with open(LINKS_FILE, "w") as f:

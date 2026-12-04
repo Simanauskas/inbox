@@ -250,6 +250,11 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   accounts) to restore them on cards with no number/email. Facebook profile line written Apple-style with `x-user=`
   (`fb_profile`); 55 cards rewritten from the first format, which Contacts didn't show. Ieva's thread name now
   comes from her card (manual name cleared).
+  **Openable profiles (4 Dec):** the link pass now covers every one-to-one chat (not only saved people) and
+  also links by a full name exactly one card has (52 such). `enrich_card` adds Apple-style X-SOCIALPROFILE for
+  Facebook (fbid), Instagram (username) and WhatsApp (number, incl. hidden `lid-` via whatsmeow_lid_map), and an
+  `itemN.URL:tg://user?id=` labelled Telegram; never duplicates (`profile_keys`). Usernames/numbers come from
+  `server/contacts-profiles.sh` (cron :05) → `data/contacts/profiles.json`. First run: 174 cards.
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

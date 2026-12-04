@@ -245,7 +245,11 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   `link_pass` (also `python /app/contacts.py --link [--dry-run]` in the container) adds missing ones for people tied
   to exactly one card by phone/email/link, or by identical full name to a name-only card. Backfill: 124 cards
   (`data/contacts-link-backfill.log`). App: `contactMatch` checks `user` first (`by: 'link'`, anchors autoMerges).
-  Confirmed 4 Dec: editing a card on the iPhone (iOS 27.2) keeps the X-INBOX-ID lines.
+  iPhone edits SOMETIMES drop the X-INBOX-ID lines (Mindaugas's edit kept them, Domas's at 14:47 4 Dec removed them),
+  so the hourly link pass self-heals, and sky remembers links in `data/contacts/contact-links.json` (card UID ->
+  accounts) to restore them on cards with no number/email. Facebook profile line written Apple-style with `x-user=`
+  (`fb_profile`); 55 cards rewritten from the first format, which Contacts didn't show. Ieva's thread name now
+  comes from her card (manual name cleared).
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

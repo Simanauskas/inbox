@@ -308,6 +308,11 @@ def vcard_lines(phones, emails, users=()):
 GHOST = re.compile(r"^@[a-z0-9]+_[^:\s]+:[a-z0-9.-]+$")
 
 
+def fb_profile(fbid):
+    # like Apple's own: Contacts shows a social profile by its x-user
+    return f"X-SOCIALPROFILE;type=facebook;x-user={fbid};x-userid={fbid}:https://www.facebook.com/profile.php?id={fbid}"
+
+
 def inbox_id_lines(users):
     """Link the card to the person's chats in Inbox: one X-INBOX-ID per chat account (invisible in
     Contacts, kept by iCloud), plus a Facebook profile for Messenger accounts (shown in Contacts)."""
@@ -318,7 +323,7 @@ def inbox_id_lines(users):
         out.append(f"X-INBOX-ID:{u}")
         m = re.match(r"^@facebook_(\d+):", u)
         if m:
-            out.append(f"X-SOCIALPROFILE;type=facebook;x-userid={m.group(1)}:https://www.facebook.com/profile.php?id={m.group(1)}")
+            out.append(fb_profile(m.group(1)))
     return out
 
 
@@ -604,6 +609,9 @@ def process_requests():
 # (Messenger, Instagram, Telegram, WhatsApp hidden numbers), and the link survives.
 
 PEOPLE = "fit.simas.inbox.people"
+# sky's own memory of the links (card UID -> chat accounts): editing a card on the iPhone can drop the
+# X-INBOX-ID lines, and a card with no number or email has nothing else to find it by again
+LINKS_FILE = os.path.join(os.path.dirname(STATE) or ".", "contact-links.json")
 LINK_SECONDS = int(os.environ.get("LINK_SECONDS", "3600"))
 
 
@@ -659,6 +667,16 @@ def link_pass(dry=False):
             by_user.setdefault(u, set()).add(c["id"])
         by_name.setdefault(name_key(c["n"]), []).append(c)
     cards = {c["id"]: c for c in contacts}
+    try:
+        remembered = json.load(open(LINKS_FILE))
+    except (FileNotFoundError, ValueError):
+        remembered = {}
+    uid_of = lambda href: href.rstrip("/").rsplit("/", 1)[-1].removesuffix(".vcf")
+    for c in contacts:  # remember what's on the cards now, and find cards by what was on them before
+        key = uid_of(c["id"])
+        remembered[key] = list(dict.fromkeys(remembered.get(key, []) + c.get("u", [])))
+        for u in remembered[key]:
+            by_user.setdefault(u, set()).add(c["id"])
     people = (account_data(PEOPLE).get("people") or {})
     changed = 0
     for p in people.values():
@@ -693,9 +711,15 @@ def link_pass(dry=False):
         if not dry:
             try:
                 update_card(card["id"], [], [], missing)
+                key = uid_of(card["id"])
+                remembered[key] = list(dict.fromkeys(remembered.get(key, []) + missing))
                 changed += 1
             except Exception as e:
                 log(f"link {card['n']} failed: {e}")
+    if not dry:
+        live = {uid_of(c["id"]) for c in contacts}
+        with open(LINKS_FILE, "w") as f:
+            json.dump({k: v for k, v in remembered.items() if k in live and v}, f)
     return changed
 
 

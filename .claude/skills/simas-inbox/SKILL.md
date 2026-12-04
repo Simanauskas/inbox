@@ -232,6 +232,11 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   Starting iMessage chats from Inbox: `app/src/imessage.js` (sends `start-chat` to the imessage2 bot chat;
   the old `pm` is gone). Used by the group member "Message" button and a "Start new iMessage" button on
   history-only old iMessage threads (links the new room into that thread and makes it the default).
+  Live chats pre-opened 4 Dec by `server/imessage-history/open-live-chats.py` (start-chat per saved person
+  with old 1:1 iMessage; nothing sent): 90 opened, 20 "not found on iMessage" (log
+  `data/imessage2/open-live-chats.log`). The app's autoMerges joined them and refilled defaults itself; only
+  Mindaugas Rupsys needed his iMessage default set by hand. Lesson: clearing a defaultRoom lets the app pick
+  the newest chat (often WhatsApp) — repoint defaults, don't just clear them.
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

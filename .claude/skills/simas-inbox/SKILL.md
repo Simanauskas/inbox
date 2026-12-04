@@ -245,7 +245,7 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   `link_pass` (also `python /app/contacts.py --link [--dry-run]` in the container) adds missing ones for people tied
   to exactly one card by phone/email/link, or by identical full name to a name-only card. Backfill: 124 cards
   (`data/contacts-link-backfill.log`). App: `contactMatch` checks `user` first (`by: 'link'`, anchors autoMerges).
-  Not yet confirmed: that editing a card on the iPhone keeps the X-INBOX-ID lines.
+  Confirmed 4 Dec: editing a card on the iPhone (iOS 27.2) keeps the X-INBOX-ID lines.
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

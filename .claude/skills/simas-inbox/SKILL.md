@@ -241,9 +241,9 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   the newest chat (often WhatsApp) — repoint defaults, don't just clear them.
 - **Card links (4 Dec 2026):** sky writes each person's chat accounts onto their iCloud card as `X-INBOX-ID:<matrix
   user id>` (invisible; iCloud keeps it) plus `X-SOCIALPROFILE;type=facebook` for Messenger. contacts.py: parses them
-  into `u`, publishes cards that have only `u`, writes them on create/update requests (`users`), and an hourly
-  `link_pass` (also `python /app/contacts.py --link [--dry-run]` in the container) adds missing ones for people tied
-  to exactly one card by phone/email/link, or by identical full name to a name-only card. Backfill: 124 cards
+  into `u`, publishes cards that have only `u`, writes them on create/update requests (`users`), and
+  `link_pass` (event-driven, see below; `python /app/contacts.py --link [--dry-run]` in the container) adds
+  missing ones. Backfill: 124 cards
   (`data/contacts-link-backfill.log`). App: `contactMatch` checks `user` first (`by: 'link'`, anchors autoMerges).
   iPhone edits SOMETIMES drop the X-INBOX-ID lines (Mindaugas's edit kept them, Domas's at 14:47 4 Dec removed them),
   so the 10-minute refresh self-heals (`heal`), and sky remembers links in `data/contacts/contact-links.json` (card UID ->

@@ -239,6 +239,13 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   `data/imessage2/open-live-chats.log`). The app's autoMerges joined them and refilled defaults itself; only
   Mindaugas Rupsys needed his iMessage default set by hand. Lesson: clearing a defaultRoom lets the app pick
   the newest chat (often WhatsApp) — repoint defaults, don't just clear them.
+- **Card links (4 Dec 2026):** sky writes each person's chat accounts onto their iCloud card as `X-INBOX-ID:<matrix
+  user id>` (invisible; iCloud keeps it) plus `X-SOCIALPROFILE;type=facebook` for Messenger. contacts.py: parses them
+  into `u`, publishes cards that have only `u`, writes them on create/update requests (`users`), and an hourly
+  `link_pass` (also `python /app/contacts.py --link [--dry-run]` in the container) adds missing ones for people tied
+  to exactly one card by phone/email/link, or by identical full name to a name-only card. Backfill: 124 cards
+  (`data/contacts-link-backfill.log`). App: `contactMatch` checks `user` first (`by: 'link'`, anchors autoMerges).
+  Not yet confirmed: that editing a card on the iPhone keeps the X-INBOX-ID lines.
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

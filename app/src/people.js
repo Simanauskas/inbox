@@ -116,7 +116,7 @@ export function groupTitle(room, me, contactIdx = null) {
   const names = humans.map((u) => {
     const dn = cleanName(room.members?.[u]?.displayname || '')
     const phone = phoneFromUser(u)
-    const c = contactMatch(contactIdx, { phone, email: emailFromUser(u), names: [dn] })?.contact
+    const c = contactMatch(contactIdx, { user: u, phone, email: emailFromUser(u), names: [dn] })?.contact
     const full = c?.n || dn || (phone ? '+' + phone : null)
     if (!full) return null // not known yet: counted in "+N"
     return /^\+?\d[\d\s]+$/.test(full) ? full : full.split(' ')[0]
@@ -212,7 +212,7 @@ export function buildModel(rooms, accountData, me, rawConfig, contactIdx = null)
     const title = kind === 'group' && !room.name ? groupTitle(room, me, contactIdx) : roomTitle(room, me)
     const phone = remote ? phoneFromUser(remote) : null
     const email = remote ? emailFromUser(remote) : null
-    const cm = kind === 'dm' ? contactMatch(contactIdx, { phone, email, names: [title, remote && cleanName(room.members[remote]?.displayname)] }) : null
+    const cm = kind === 'dm' ? contactMatch(contactIdx, { user: remote, phone, email, names: [title, remote && cleanName(room.members[remote]?.displayname)] }) : null
     info[room.id] = {
       kind, network: networkOf(room), title, remote, phone, email, lastTs: lastActivity(room),
       contact: cm?.contact || null, contactBy: cm?.by || null,
@@ -413,7 +413,7 @@ export function autoMerges(model) {
   const anchored = new Set()
   for (const p of people) for (const id of p.rooms) {
     const i = info[id]
-    if (i.contact && (i.contactBy === 'phone' || i.contactBy === 'email')) anchored.add(cardKey(i.contact))
+    if (i.contact && (i.contactBy === 'phone' || i.contactBy === 'email' || i.contactBy === 'link')) anchored.add(cardKey(i.contact))
   }
   const seen = new Map()
   const link = (k, key) => { if (seen.has(k)) union(key, seen.get(k)); else seen.set(k, key) }

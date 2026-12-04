@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { PEOPLE_TYPE } from '../matrix.js'
-import { normConfig, isDisplayable, clearCustomName, renamePerson } from '../people.js'
+import { normConfig, isDisplayable, clearCustomName } from '../people.js'
 import { missingFromCard, vcard, normalizePhone } from '../contacts.js'
 import { networkInfo } from '../networks.js'
 import { Icon } from './common.jsx'
@@ -91,6 +91,9 @@ export function ConfirmCard({ ctx, item, suggestion, onClose }) {
   const badPhone = !!typed.trim() && !typedPhone
   const phones = [...new Set([...chosen.filter((d) => d.kind === 'phone').map((d) => d.value), ...(typedPhone ? [typedPhone] : [])])]
   const emails = chosen.filter((d) => d.kind === 'email').map((d) => d.value)
+  // the person's chat accounts, written onto the card so Inbox can tie the card to these chats
+  // even where they have no number or email (Messenger, Instagram, Telegram, hidden WhatsApp numbers)
+  const users = [...new Set([...(item?.rooms || []).map((id) => ctx.model?.info?.[id]).filter((i) => i && i.kind === 'dm' && !i.archive && i.remote).map((i) => i.remote), ...(item?.users || [])])]
   const canSave = name.trim() && !badPhone && (suggestion.kind === 'add' || phones.length || emails.length)
 
   async function save() {
@@ -98,13 +101,8 @@ export function ConfirmCard({ ctx, item, suggestion, onClose }) {
     if (!writable(client)) { openCard({ name: name.trim(), phones, emails }, apps(item)); onClose(); return }
     try {
       setRid(await requestChange(client, suggestion.kind === 'add'
-        ? { kind: 'create', name: name.trim(), phones, emails }
-        : { kind: 'update', href: suggestion.href, phones, emails }))
-      // A card with no number or email can't be matched back to this chat, so its name would
-      // never show here: name the thread after it too (e.g. Messenger-only "Ieva" → "Ieva Želvytė").
-      if (suggestion.kind === 'add' && !phones.length && !emails.length && item?.kind === 'person' && name.trim() !== item.name) {
-        await client.setAccountData(PEOPLE_TYPE, renamePerson(client.accountData[PEOPLE_TYPE], item, name.trim()))
-      }
+        ? { kind: 'create', name: name.trim(), phones, emails, users }
+        : { kind: 'update', href: suggestion.href, phones, emails, users }))
       onClose() // sky saves it within ~20 s; the contact page shows how it went
     } catch (e) { setErr(e.message) }
   }

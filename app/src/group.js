@@ -53,7 +53,7 @@ export function groupMembers(room, me, { model, contactIdx, bot } = {}) {
     const appName = cleanName(m.displayname || '') || null
     const phone = phoneFromUser(uid)
     const email = emailFromUser(uid)
-    const contact = uid === me ? null : contactMatch(contactIdx, { phone, email, names: [appName] })?.contact || null
+    const contact = uid === me ? null : contactMatch(contactIdx, { user: uid, phone, email, names: [appName] })?.contact || null
     const item = uid === me ? null : byRemote.get(uid) || (contact?.id && byContact.get(contact.id)) || null
     const name = uid === me ? 'You' : item?.name || contact?.n || appName || (phone ? '+' + phone : uid.slice(1).split(':')[0])
     list.push({ uid, name, appName, phone, email, contact, item, me: uid === me, admin: isAdmin(room, uid), invited: m.membership === 'invite', avatarUrl: m.avatarUrl || null })

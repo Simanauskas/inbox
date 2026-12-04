@@ -170,6 +170,7 @@ def parse_vcard(text):
     None for contact groups."""
     fields = {}
     phones, emails = [], []
+    users = []  # X-INBOX-ID: the person's chat accounts in Inbox (Matrix user ids), written by Inbox
     labels = {}  # item group → X-ABLabel
     raw = []
     for line in unfold(text):
@@ -186,6 +187,8 @@ def parse_vcard(text):
             phones.append(value.strip())
         elif name == "EMAIL":
             emails.append(value.strip().lower())
+        elif name == "X-INBOX-ID" and value.strip().startswith("@"):
+            users.append(value.strip())
         elif name in ("FN", "N", "ORG", "NICKNAME", "BDAY", "NOTE", "TITLE") and name not in fields:
             fields[name] = value.strip()
     # first name, then surname (from N), whatever order the card's FN was saved in
@@ -207,10 +210,14 @@ def parse_vcard(text):
         elif name == "URL":
             d["url"].append([label, unescape(value).strip()])
     d = {k: v for k, v in d.items() if v}
-    return {"n": n.strip(), "p": phones, "e": emails, "d": d}
+    out = {"n": n.strip(), "p": phones, "e": emails, "d": d}
+    if users:
+        out["u"] = users
+    return out
 
 
-def icloud_contacts():
+def icloud_contacts(bare=False):
+    """Cards with a phone, email or Inbox link (bare=True: also cards with only a name)."""
     out = []
     books = addressbooks()
     query = ('<?xml version="1.0" encoding="utf-8"?><c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
@@ -224,7 +231,7 @@ def icloud_contacts():
             if card is None or not card.text:
                 continue
             c = parse_vcard(card.text)
-            if c and c["n"] and (c["p"] or c["e"]):
+            if c and c["n"] and (bare or c["p"] or c["e"] or c.get("u")):
                 c["id"] = urllib.parse.urljoin(book, resp.find("d:href", NS).text.strip())
                 out.append(c)
     return out, books[0]
@@ -294,15 +301,32 @@ def normalize_phone(raw):
     return d
 
 
-def vcard_lines(phones, emails):
-    return [f"TEL;type=CELL;type=VOICE:+{p}" for p in phones] + [f"EMAIL;type=INTERNET:{e}" for e in emails]
+def vcard_lines(phones, emails, users=()):
+    return [f"TEL;type=CELL;type=VOICE:+{p}" for p in phones] + [f"EMAIL;type=INTERNET:{e}" for e in emails] + inbox_id_lines(users)
+
+
+GHOST = re.compile(r"^@[a-z0-9]+_[^:\s]+:[a-z0-9.-]+$")
+
+
+def inbox_id_lines(users):
+    """Link the card to the person's chats in Inbox: one X-INBOX-ID per chat account (invisible in
+    Contacts, kept by iCloud), plus a Facebook profile for Messenger accounts (shown in Contacts)."""
+    out = []
+    for u in users:
+        if not GHOST.match(u) or u.startswith("@fbh_"):
+            continue
+        out.append(f"X-INBOX-ID:{u}")
+        m = re.match(r"^@facebook_(\d+):", u)
+        if m:
+            out.append(f"X-SOCIALPROFILE;type=facebook;x-userid={m.group(1)}:https://www.facebook.com/profile.php?id={m.group(1)}")
+    return out
 
 
 def esc(v):
     return re.sub(r"([,;\\])", r"\\\1", v)
 
 
-def update_card(href, phones, emails):
+def update_card(href, phones, emails, users=()):
     for _ in range(2):
         status, headers, data = dav("GET", href)
         if status != 200:
@@ -312,7 +336,8 @@ def update_card(href, phones, emails):
         nl = "\r\n" if "\r\n" in text else "\n"
         existing = parse_vcard(text) or {"p": [], "e": []}
         have = {normalize_phone(p)[-9:] for p in existing["p"]}
-        add = vcard_lines([p for p in phones if normalize_phone(p)[-9:] not in have], [e for e in emails if e.lower() not in existing["e"]])
+        add = vcard_lines([p for p in phones if normalize_phone(p)[-9:] not in have], [e for e in emails if e.lower() not in existing["e"]],
+                          [u for u in users if u not in existing.get("u", [])])
         if not add:
             return "already on the card"
         idx = text.rstrip().rfind("END:VCARD")
@@ -437,14 +462,14 @@ def edit_card(href, ch):
     raise RuntimeError("the contact kept changing; try again")
 
 
-def create_card(name, phones, emails):
+def create_card(name, phones, emails, users=()):
     if not BOOK:
         raise RuntimeError("no iCloud address book")
     parts = name.split()
     last = parts.pop() if len(parts) > 1 else ""
     uid = str(uuid.uuid4()).upper()
     card = "\r\n".join(["BEGIN:VCARD", "VERSION:3.0", f"UID:{uid}", f"FN:{esc(name)}", f"N:{esc(last)};{esc(' '.join(parts))};;;",
-                        *vcard_lines(phones, emails), "END:VCARD"]) + "\r\n"
+                        *vcard_lines(phones, emails, users), "END:VCARD"]) + "\r\n"
     href = BOOK.rstrip("/") + f"/{uid}.vcf"
     status, _, _ = dav("PUT", href, card.encode(), headers={"If-None-Match": "*"})
     if status not in (200, 201, 204):
@@ -545,15 +570,16 @@ def process_requests():
     for r in todo:
         phones = [re.sub(r"\D", "", p) for p in r.get("phones") or [] if re.sub(r"\D", "", p)]
         emails = [e for e in r.get("emails") or [] if "@" in e]
+        users = [u for u in r.get("users") or [] if isinstance(u, str)]
         try:
             if r.get("kind") == "groups" and r.get("href") and isinstance(r.get("groups"), list):
                 msg = set_groups(r["href"], [str(g) for g in r["groups"]], [str(g) for g in r.get("managed") or []])
             elif r.get("kind") == "edit" and r.get("href") and isinstance(r.get("changes"), dict):
                 msg = edit_card(r["href"], r["changes"])
             elif r.get("kind") == "update" and r.get("href"):
-                msg = update_card(r["href"], phones, emails)
+                msg = update_card(r["href"], phones, emails, users)
             elif r.get("kind") == "create" and r.get("name"):
-                msg = create_card(r["name"].strip(), phones, emails)
+                msg = create_card(r["name"].strip(), phones, emails, users)
             else:
                 raise RuntimeError("incomplete request")
             results[r["rid"]] = {"ok": True, "message": msg, "at": int(time.time() * 1000)}
@@ -572,19 +598,130 @@ def process_requests():
     return True
 
 
+
+# --- links: write each person's chat accounts onto their card (X-INBOX-ID) ------
+# So the app can tie a chat to its card even where the chat has no number or email
+# (Messenger, Instagram, Telegram, WhatsApp hidden numbers), and the link survives.
+
+PEOPLE = "fit.simas.inbox.people"
+LINK_SECONDS = int(os.environ.get("LINK_SECONDS", "3600"))
+
+
+def unhex(local):
+    return re.sub(r"=([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), local)
+
+
+def ghost_phone(uid):
+    local = unhex(uid[1:].split(":")[0])
+    if "@" in local or re.match(r"^[a-z]+_lid[-_=]", local, re.I):
+        return None
+    if not re.match(r"^(whatsapp|imessage2?|signal)_", local):
+        return None
+    d = re.sub(r"\D", "", re.sub(r"^(tel|sms)[_=:]", "", local.split("_", 1)[1]))
+    return d if len(d) >= 8 else None
+
+
+def ghost_email(uid):
+    local = unhex(uid[1:].split(":")[0])
+    rest = re.sub(r"^mailto[_:]", "", local.split("_", 1)[-1])
+    return rest.lower() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", rest, re.I) else None
+
+
+def name_key(s):
+    import unicodedata
+    s = "".join(ch for ch in unicodedata.normalize("NFD", s or "") if unicodedata.category(ch) != "Mn")
+    return " ".join(sorted(re.findall(r"[^\W_]+", s.lower())))
+
+
+def room_ghosts(room_id):
+    try:
+        members = matrix("GET", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room_id)}/joined_members").get("joined", {})
+    except urllib.error.HTTPError:
+        return []
+    return [u for u in members if u != USER and GHOST.match(u) and not u.startswith("@fbh_")]
+
+
+def link_pass(dry=False):
+    """For each saved person tied to exactly one card by phone, email or an earlier link, add the
+    person's missing chat accounts to that card. Returns how many cards changed."""
+    if not (ICLOUD_USER and ICLOUD_PASS):
+        return 0
+    contacts, _ = icloud_contacts(bare=True)
+    by_tail, by_email, by_user, by_name = {}, {}, {}, {}
+    for c in contacts:
+        for p in c["p"]:
+            n = normalize_phone(p)
+            if len(n) >= 8:
+                by_tail.setdefault(n[-9:], set()).add(c["id"])
+        for e in c["e"]:
+            by_email.setdefault(e, set()).add(c["id"])
+        for u in c.get("u", []):
+            by_user.setdefault(u, set()).add(c["id"])
+        by_name.setdefault(name_key(c["n"]), []).append(c)
+    cards = {c["id"]: c for c in contacts}
+    people = (account_data(PEOPLE).get("people") or {})
+    changed = 0
+    for p in people.values():
+        ghosts = []
+        for rid in p.get("rooms") or []:
+            g = room_ghosts(rid)
+            if len(g) == 1:  # one-to-one chats only
+                ghosts.append(g[0])
+        if not ghosts:
+            continue
+        found = set()
+        for u in ghosts:
+            found |= by_user.get(u, set())
+            ph = ghost_phone(u)
+            if ph:
+                found |= by_tail.get(ph[-9:], set())
+            em = ghost_email(u)
+            if em:
+                found |= by_email.get(em, set())
+        if not found and p.get("nameSource") == "user":
+            # a card saved from Inbox with only a name (no number or email to match): same full name
+            same = [c for c in by_name.get(name_key(p.get("name")), []) if not (c["p"] or c["e"] or c.get("u"))]
+            if len(same) == 1 and " " in name_key(p.get("name")):
+                found = {same[0]["id"]}
+        if len(found) != 1:
+            continue  # no card, or several (ambiguous): leave it
+        card = cards[found.pop()]
+        missing = [u for u in dict.fromkeys(ghosts) if u not in card.get("u", [])]
+        if not missing:
+            continue
+        log(f"link {card['n']}: +{len(missing)} chat account(s)" + (" (dry run)" if dry else ""))
+        if not dry:
+            try:
+                update_card(card["id"], [], [], missing)
+                changed += 1
+            except Exception as e:
+                log(f"link {card['n']} failed: {e}")
+    return changed
+
+
 def main():
+    if "--link" in sys.argv:  # one link pass now (add --dry-run to only list)
+        n = link_pass(dry="--dry-run" in sys.argv)
+        log(f"links: {n} card(s) updated")
+        if n:
+            refresh()
+        return
     if "--once" in sys.argv:
         refresh()
         if process_requests():
             refresh()
         return
-    last = 0
+    last = last_link = 0
     while True:
         try:
             changed = process_requests()
             if changed or time.time() - last > REFRESH_SECONDS:
                 refresh()
                 last = time.time()
+            if time.time() - last_link > LINK_SECONDS:
+                last_link = time.time()
+                if link_pass():
+                    refresh()
         except SystemExit as e:
             log(e)
             time.sleep(600)

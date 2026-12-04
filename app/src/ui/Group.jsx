@@ -149,7 +149,7 @@ function MemberSheet({ ctx, room, group, m, caps, onClose, onDone }) {
     try { await client.kick(room.id, m.uid); onDone({ ok: `${m.name} removed from the group.` }); onClose() } catch (e) { setErr(e.message); setBusy(null) }
   }
 
-  const fakeItem = { key: `g:${m.uid}`, networks: [net], rooms: [] }
+  const fakeItem = { key: `g:${m.uid}`, networks: [net], rooms: [], users: [m.uid] }
   if (card) return <ConfirmCard ctx={ctx} item={fakeItem} suggestion={card} onClose={() => { setCard(null); onClose() }} />
 
   return (

@@ -27,10 +27,12 @@ export function indexContacts(data) {
   const list = (data?.contacts || []).filter((c) => c.n)
   const byTail = new Map()
   const byEmail = new Map()
+  const byUser = new Map() // chat account (Matrix user id) -> card that names it (X-INBOX-ID, written by Inbox)
   const byKey = new Map() // full name -> cards with it
   for (const c of list) {
     for (const p of c.p || []) { const n = normalizePhone(p); if (n && n.length >= 8) byTail.set(tail(n), c) }
     for (const e of c.e || []) byEmail.set(e.toLowerCase(), c)
+    for (const u of c.u || []) byUser.set(u, c)
     const k = nameKey(c.n)
     if (!byKey.has(k)) byKey.set(k, [])
     byKey.get(k).push(c)
@@ -46,7 +48,7 @@ export function indexContacts(data) {
     byName.set(k, best)
     fullNames.push([new Set(k.split(' ')), best])
   }
-  return { list, byTail, byEmail, byName, fullNames, size: list.length }
+  return { list, byTail, byEmail, byUser, byName, fullNames, size: list.length }
 }
 
 // The card whose name words are all in this name ("Tomas Petras Rupšys" on an app,
@@ -61,8 +63,10 @@ function bySubset(idx, name) {
 // The contact card for a chat, if there is one: by phone number (WhatsApp,
 // iMessage, SMS), email (iMessage), or for apps without numbers (Messenger,
 // Instagram, Telegram) by a full name that only one card has, in any word order.
-export function contactMatch(idx, { phone, email, names = [] }) {
+export function contactMatch(idx, { user, phone, email, names = [] }) {
   if (!idx?.size) return null
+  // the card itself says this chat is theirs (sky writes the person's chat accounts onto the card)
+  if (user) { const c = idx.byUser?.get(user); if (c) return { contact: c, by: 'link' } }
   if (phone) { const c = idx.byTail.get(tail(phone)); if (c) return { contact: c, by: 'phone' } }
   if (email) { const c = idx.byEmail.get(email.toLowerCase()); if (c) return { contact: c, by: 'email' } }
   for (const n of names) { const c = n && idx.byName.get(nameKey(n)); if (c) return { contact: c, by: 'name' } }

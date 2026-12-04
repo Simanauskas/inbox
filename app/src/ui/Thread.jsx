@@ -5,7 +5,8 @@ import { sendLatestPhotos, LatestPhotos } from '../donnaPhotos.jsx'
 import { takeSharedDraft, onSharedDraft } from '../shareDraft.js'
 import { callOptions } from '../calls.js'
 import { go, back } from '../router.js'
-import { chooseChannel, mergedTimeline, stripReply, previewText, cleanName, deliveryStatus, normConfig, canEdit, canDelete, pollOf, tallyPoll, POLL_START } from '../people.js'
+import { chooseChannel, mergedTimeline, stripReply, previewText, cleanName, deliveryStatus, normConfig, canEdit, canDelete, pollOf, tallyPoll, POLL_START, linkRoom } from '../people.js'
+import { historyTarget, startIMessage } from '../imessage.js'
 import { markdownToHtml, mentionQuery, wordFixes } from '../format.js'
 import Rich, { hasRichFormatting } from './Rich.jsx'
 import { LinkCard, urlsIn } from './LinkPreview.jsx'
@@ -248,7 +249,7 @@ export default function Thread({ ctx, item }) {
       )}
       {forwarding && <ForwardSheet ctx={ctx} en={forwarding} onClose={() => setForwarding(null)} onDone={(name) => { setForwarding(null); setNotice(`Forwarded to ${name}`) }} />}
       {!target ? (
-        <div className="history-note">Old Messenger history from your Facebook download (read-only). To write to {item.name.split(' ')[0]}, open their chat on Messenger or another app.</div>
+        <HistoryNote ctx={ctx} item={item} />
       ) : <Composer
         ctx={ctx} item={item} target={target} replyTo={replyTo}
         editing={editing} onEdit={(en) => { setEditing(en); setReplyTo(null) }} onCancelEdit={() => setEditing(null)} lastEditable={lastEditable}
@@ -1382,6 +1383,46 @@ function PollSheet({ max, multiOnly, onSend, onClose }) {
 }
 
 // Forward a message to any chat: pick who, it goes on the app you'd normally use with them.
+// A thread that is only read-only history: old Messenger chats from the Facebook download, or
+// old iMessage chats from the BlueBubbles bridge (switched off 4 Dec 2026). For iMessage, offer to
+// open a live chat with the same number or email; it joins this thread.
+function HistoryNote({ ctx, item }) {
+  const { client } = ctx
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const first = item.name.split(' ')[0]
+  const iTarget = historyTarget(item, client.rooms)
+  const isIMessage = item.rooms.some((id) => client.rooms[id]?.archive?.source === 'imessage-bluebubbles')
+  async function start() {
+    setBusy(true)
+    setErr(null)
+    try {
+      const room = await startIMessage(client, iTarget)
+      // keep it in this thread with the history (automatic merging covers phone numbers; this covers emails too)
+      if (!item.rooms.includes(room.id)) {
+        const { config, personId } = linkRoom(client.accountData[PEOPLE_TYPE], item, room.id)
+        config.people[personId].defaultRoom = room.id
+        await client.setAccountData(PEOPLE_TYPE, config)
+      }
+      go('t', `r:${room.id}`)
+    } catch (e) { setErr(e.message); setBusy(false) }
+  }
+  if (!isIMessage) {
+    return <div className="history-note">Old Messenger history from your Facebook download (read-only). To write to {first}, open their chat on Messenger or another app.</div>
+  }
+  return (
+    <div className="history-note">
+      {iTarget ? <>Old iMessage history (read-only). </> : <>Old iMessage history (read-only). There's no number or email to start a new iMessage from.</>}
+      {iTarget && (
+        <button className="primary" disabled={busy} onClick={start} style={{ marginTop: 8, display: 'block', marginInline: 'auto' }}>
+          {busy ? 'Opening iMessage…' : 'Start new iMessage'}
+        </button>
+      )}
+      {err && <p className="error" role="alert">{err}</p>}
+    </div>
+  )
+}
+
 function ForwardSheet({ ctx, en, onClose, onDone }) {
   const { client, model } = ctx
   const [q, setQ] = useState('')

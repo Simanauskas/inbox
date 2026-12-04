@@ -211,6 +211,27 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   when OpenBubbles/rustpush or jasonlaguidice/imessage ship an activation fix: `server/imessage2-watch.py`
   checks both daily (cron 09:23 UTC) and Donna tells him in her chat when a commit or release mentions it. The bridge did NOT redact
   password messages — redact them yourself (`redaction_retention_period: 1h` now).
+  **4 Dec 2026: fix shipped upstream** (jasonlaguidice/imessage 68fe7f5, new FairPlay pair; untested
+  against Apple by its author). Rebuilt at 4437cce (v0.0.4; needed `apt install docker-buildx`,
+  missing after the server move). **Logged in 4 Dec 11:25 UTC — Apple registration OK** (login id
+  D:8439856968, iCloud contacts synced, CloudKit backfill off). `imessage2` added to COMPOSE_PROFILES;
+  watcher cron commented out. Login was: management room (`data/imessage2/mgmt-room`) with
+  @imessage2bot, `login external-key`, paste hardware-key.txt; secrets redacted via the doublepuppet
+  token (`?user_id=`). Inbox already maps `imessage2` → iMessage (app/src/networks.js).
+  **Tested both ways with Ilona 4 Dec; old `imessage` (BlueBubbles) bridge stopped, container removed,
+  dropped from COMPOSE_PROFILES** (its data/registration kept: `docker compose --profile imessage up -d
+  imessage` brings it back if the Air is still around). The 28 old BlueBubbles rooms keep their history
+  but are dead for sending; new chats get new imessage2 rooms. MacBook Air can retire.
+  **Old iMessage history (4 Dec):** the old bridge had 736 chats (723 DMs, 13 groups, 35,951 messages;
+  `data/imessage/mautrix-imessage.db`). All marked read-only history with `fit.simas.inbox.archive`
+  (source `imessage-bluebubbles`) by `server/imessage-history/mark-history.py` (idempotent; writes as the
+  old ghost via the old appservice token since he has no state power there). So Inbox never sends there;
+  standalone ones sit under the History filter; autoMerges joins a new imessage2 room to the old one by
+  phone/contact card, bringing the history into the thread. 75 people had defaultRoom on an old room:
+  cleared (backups in `server/backups/imessage-history/`). Keep `data/imessage` — it is the map of old rooms.
+  Starting iMessage chats from Inbox: `app/src/imessage.js` (sends `start-chat` to the imessage2 bot chat;
+  the old `pm` is gone). Used by the group member "Message" button and a "Start new iMessage" button on
+  history-only old iMessage threads (links the new room into that thread and makes it the default).
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

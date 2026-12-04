@@ -6,6 +6,7 @@ import { groupCaps, groupMembers, canDo, powerOf, addable, ghostFor } from '../g
 import { Avatar, NetBadge, TopBar, Icon, BotRow } from './common.jsx'
 import { ConfirmCard } from './PhoneBook.jsx'
 import ChatSettings from './ChatSettings.jsx'
+import { startIMessage } from '../imessage.js'
 
 // A group's page, like WhatsApp's "Group info": name, description, who's in it,
 // and (where the app's bridge allows) adding and removing people, the invite link, leaving.
@@ -130,12 +131,8 @@ function MemberSheet({ ctx, room, group, m, caps, onClose, onDone }) {
     try {
       let r
       if (net === 'imessage' || net === 'sms') {
-        // the iMessage bridge starts chats from its own chat: "pm +370…"
-        const conn = model.connections.find((c) => ['imessage', 'sms'].includes(model.info[c.rooms[0]]?.network))
-        const target = m.phone ? '+' + m.phone : m.email
-        if (!conn || !target) throw new Error('No iMessage connection to start the chat from.')
-        await client.send(conn.rooms[0], { msgtype: 'm.text', body: `pm ${target}` })
-        r = await client.waitFor((x) => x.id !== room.id && x.members[m.uid]?.membership === 'join' && Object.values(x.members).filter((y) => y.membership === 'join').length <= 3)
+        // the iMessage bridge starts chats from its own chat: "start-chat +370…"
+        r = await startIMessage(client, m.phone ? '+' + m.phone : m.email)
       } else {
         // inviting their account into a new chat makes the bridge turn it into your 1:1 chat on the app
         const rid = await client.createDM(m.uid)

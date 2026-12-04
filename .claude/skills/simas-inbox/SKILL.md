@@ -246,15 +246,20 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   to exactly one card by phone/email/link, or by identical full name to a name-only card. Backfill: 124 cards
   (`data/contacts-link-backfill.log`). App: `contactMatch` checks `user` first (`by: 'link'`, anchors autoMerges).
   iPhone edits SOMETIMES drop the X-INBOX-ID lines (Mindaugas's edit kept them, Domas's at 14:47 4 Dec removed them),
-  so the hourly link pass self-heals, and sky remembers links in `data/contacts/contact-links.json` (card UID ->
+  so the 10-minute refresh self-heals (`heal`), and sky remembers links in `data/contacts/contact-links.json` (card UID ->
   accounts) to restore them on cards with no number/email. Facebook profile line written Apple-style with `x-user=`
   (`fb_profile`); 55 cards rewritten from the first format, which Contacts didn't show. Ieva's thread name now
   comes from her card (manual name cleared).
   **Openable profiles (4 Dec):** the link pass now covers every one-to-one chat (not only saved people) and
   also links by a full name exactly one card has (52 such). `enrich_card` adds Apple-style X-SOCIALPROFILE for
   Facebook (fbid), Instagram (username) and WhatsApp (number, incl. hidden `lid-` via whatsmeow_lid_map), and an
-  `itemN.URL:tg://user?id=` labelled Telegram (confirmed 4 Dec: opens Telegram on his iPhone); never duplicates (`profile_keys`). Usernames/numbers come from
-  `server/contacts-profiles.sh` (cron :05) → `data/contacts/profiles.json`. First run: 174 cards.
+  `itemN.URL:tg://user?id=` labelled Telegram (confirmed 4 Dec: opens Telegram on his iPhone); never duplicates (`profile_keys`). First run: 174 cards.
+  **Event-driven since 4 Dec:** contacts runs on image `local/inbox-people` (psycopg) and reads Instagram usernames
+  (instagram.ghost) + WhatsApp hidden-number map (whatsapp.whatsmeow_lid_map) directly as `inbox_reader` (SELECT
+  granted on just those tables). Main loop = Matrix /sync long-poll as him (start token from a no-rooms filter;
+  a full first sync of 3,260 rooms times out; position kept in `data/contacts/sync.json`): contact requests run
+  at once (~0.5 s), a member join in a one-to-one chat or a changed person links that chat (`link_pass(rooms=…)`,
+  ~3 s), iCloud read every 10 min with `heal()` repairing dropped links, full `link_pass` daily. No cron.
 
 - Facebook/Messenger history import: running since 1 Dec (`--only unmatched` first, then `--only
   matched` after his Mac uploads the media with `imports/facebook/upload-media.sh`). Then the people

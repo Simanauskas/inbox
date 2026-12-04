@@ -119,15 +119,20 @@ services:
     volumes: [anisette:/home/Alcoholic/.config/anisette-v3]
     profiles: [anisette]
 
-  # Your phone book for the app: reads iCloud contacts (CardDAV) every 10 minutes
+  # Your phone book for the app: reads iCloud contacts (CardDAV) every 10 minutes, links cards to chats
+  # (X-INBOX-ID + openable profiles) as chats appear (Matrix /sync),
   # — or BlueBubbles on the Mac as a fallback — and writes contact-card changes
   # you confirm in Inbox back to iCloud. See contacts.py.
   contacts:
     logging: *logging
-    image: python:3-alpine
+    # the people service's image: Python + a Postgres driver (reads Instagram usernames and the
+    # numbers behind WhatsApp's hidden IDs with the read-only database user)
+    image: local/inbox-people
     restart: unless-stopped
     command: [python, /app/contacts.py, --loop]
     environment:
+      PG_USER: inbox_reader
+      PG_PASSWORD: ${PEOPLE_DB_PASSWORD:-}
       ICLOUD_USER: ${ICLOUD_USER:-}
       ICLOUD_APP_PASSWORD: ${ICLOUD_APP_PASSWORD:-}
       ICLOUD_CARDDAV_URL: ${ICLOUD_CARDDAV_URL:-}

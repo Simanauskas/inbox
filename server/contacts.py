@@ -3,21 +3,26 @@
 BlueBubbles on the Mac as a fallback — and contact-card changes you confirm in
 the app, written back to iCloud.
 
-Runs as the `contacts` service (docker compose), standard library only:
-  - every 10 minutes: fetch contacts, store them as a private JSON file in your
-    Matrix media and point account data `fit.simas.inbox.contacts` at it
-    (only when something changed);
-  - every 20 seconds: look at `fit.simas.inbox.contact_requests` (written by the
-    app when you tap "Save to iCloud") and carry them out; outcomes go to
-    `fit.simas.inbox.contact_results`.
+Runs as the `contacts` service (docker compose; psycopg for the bridges' databases):
+  - listens to Matrix /sync: a contact request from the app (`fit.simas.inbox.contact_requests`,
+    "Save to iCloud") is carried out at once, outcomes in `fit.simas.inbox.contact_results`;
+    a new chat, or people combined in the app, gets its card linked at once;
+  - every 10 minutes: fetch contacts (repairing links an iPhone edit dropped), store them as a
+    private JSON file in your Matrix media and point account data `fit.simas.inbox.contacts` at
+    it (only when something changed);
+  - once a day: a full link pass over every chat, as a safety net.
+  Links: each card gets the person's chat accounts (X-INBOX-ID) and profiles that open the apps
+  (Facebook, Instagram, WhatsApp, Telegram); see link_pass.
 
-  python contacts.py --loop     the service
-  python contacts.py --once     one refresh (+ pending requests), then exit
+  python contacts.py --loop             the service
+  python contacts.py --once             one refresh (+ pending requests), then exit
+  python contacts.py --link [--dry-run] one full link pass
 
 Env: ICLOUD_USER + ICLOUD_APP_PASSWORD (app-specific password) for iCloud;
 ICLOUD_CARDDAV_URL (default https://contacts.icloud.com/); BLUEBUBBLES_URL +
 BLUEBUBBLES_PASSWORD as fallback; USER_ID; AS_TOKEN or AS_TOKEN_FILE (the
-double-puppet appservice registration, which may act as you); HS; STATE.
+double-puppet appservice registration, which may act as you); HS; STATE; PG_USER +
+PG_PASSWORD (read-only database user for Instagram usernames and WhatsApp numbers).
 """
 import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 import xml.etree.ElementTree as ET
@@ -31,7 +36,6 @@ CARDDAV_URL = os.environ.get("ICLOUD_CARDDAV_URL") or "https://contacts.icloud.c
 BB_URL = (os.environ.get("BLUEBUBBLES_URL") or "").rstrip("/")
 BB_PASSWORD = os.environ.get("BLUEBUBBLES_PASSWORD", "")
 REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "600"))
-POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
 
 POINTER = "fit.simas.inbox.contacts"
 REQUESTS = "fit.simas.inbox.contact_requests"
@@ -262,7 +266,10 @@ BOOK = None  # where new contacts go (iCloud)
 def refresh(force=False):
     global BOOK
     if ICLOUD_USER and ICLOUD_PASS:
-        contacts, BOOK = icloud_contacts()
+        contacts, BOOK = icloud_contacts(bare=True)
+        if heal(contacts):  # an edit on the iPhone dropped links: put them back, then read again
+            contacts, BOOK = icloud_contacts(bare=True)
+        contacts = [c for c in contacts if c["p"] or c["e"] or c.get("u")]
         source = "icloud"
     elif BB_URL and BB_PASSWORD:
         contacts, source = bluebubbles_contacts(), "bluebubbles"
@@ -325,10 +332,25 @@ def inbox_id_lines(users):
 
 # --- visible profiles: Messenger, Instagram, WhatsApp, Telegram, openable from Contacts ----------
 
-PROFILES_FILE = os.path.join(os.path.dirname(STATE) or ".", "profiles.json")  # from contacts-profiles.sh
+PROFILES_FILE = os.path.join(os.path.dirname(STATE) or ".", "profiles.json")  # optional fallback when the databases are unreachable
 
 
 def load_profiles():
+    """Instagram usernames and the numbers behind WhatsApp's hidden IDs, read from the bridges'
+    databases (read-only user). Falls back to profiles.json if the databases can't be reached."""
+    if os.environ.get("PG_PASSWORD"):
+        try:
+            import psycopg
+            kw = dict(host=os.environ.get("PG_HOST", "postgres"), user=os.environ.get("PG_USER", "inbox_reader"),
+                      password=os.environ["PG_PASSWORD"], connect_timeout=10)
+            out = {}
+            with psycopg.connect(dbname="instagram", **kw) as c:
+                out["ig"] = dict(c.execute("select id, metadata->>'username' from ghost where coalesce(metadata->>'username', '') <> ''").fetchall())
+            with psycopg.connect(dbname="whatsapp", **kw) as c:
+                out["lid"] = {l.split("@")[0]: p.split("@")[0] for l, p in c.execute("select lid, pn from whatsmeow_lid_map where pn <> ''").fetchall()}
+            return out
+        except Exception as e:  # noqa: BLE001
+            log("profiles from the bridges' databases:", e)
     try:
         return json.load(open(PROFILES_FILE))
     except (FileNotFoundError, ValueError):
@@ -720,7 +742,7 @@ PEOPLE = "fit.simas.inbox.people"
 # sky's own memory of the links (card UID -> chat accounts): editing a card on the iPhone can drop the
 # X-INBOX-ID lines, and a card with no number or email has nothing else to find it by again
 LINKS_FILE = os.path.join(os.path.dirname(STATE) or ".", "contact-links.json")
-LINK_SECONDS = int(os.environ.get("LINK_SECONDS", "3600"))
+LINK_SECONDS = int(os.environ.get("LINK_SECONDS", "86400"))  # full pass: a daily safety net (new chats are linked as they appear)
 
 
 def unhex(local):
@@ -749,25 +771,41 @@ def name_key(s):
     return " ".join(sorted(re.findall(r"[^\W_]+", s.lower())))
 
 
-def dm_rooms():
-    """{room id: (ghost, its display name)} for every one-to-one chat you're in (bridged ones)."""
-    out = {}
-    for rid in matrix("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []):
-        try:
-            members = matrix("GET", f"/_matrix/client/v3/rooms/{urllib.parse.quote(rid)}/joined_members").get("joined", {})
-        except urllib.error.HTTPError:
-            continue
-        ghosts = [u for u in members if u != USER and GHOST.match(u) and not u.startswith("@fbh_")]
-        if len(ghosts) == 1 and len(members) <= 3:
-            out[rid] = (ghosts[0], (members[ghosts[0]] or {}).get("display_name") or "")
-    return out
+def room_dm(rid):
+    """(ghost, display name) if this is a one-to-one chat with someone on another app, else None."""
+    try:
+        members = matrix("GET", f"/_matrix/client/v3/rooms/{urllib.parse.quote(rid)}/joined_members").get("joined", {})
+    except urllib.error.HTTPError:
+        return None
+    ghosts = [u for u in members if u != USER and GHOST.match(u) and not u.startswith("@fbh_")]
+    if len(ghosts) == 1 and len(members) <= 3:
+        return ghosts[0], (members[ghosts[0]] or {}).get("display_name") or ""
+    return None
 
 
-def link_pass(dry=False):
+def uid_of(href):
+    return href.rstrip("/").rsplit("/", 1)[-1].removesuffix(".vcf")
+
+
+def load_links():
+    try:
+        return json.load(open(LINKS_FILE))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def save_links(remembered, contacts):
+    live = {uid_of(c["id"]) for c in contacts}
+    with open(LINKS_FILE, "w") as f:
+        json.dump({k: v for k, v in remembered.items() if k in live and v}, f)
+
+
+def link_pass(dry=False, rooms=None):
     """Tie chats to cards and write the chat accounts (X-INBOX-ID) and openable profiles onto them.
     Each saved person (all their chats together) and each other one-to-one chat is tied to a card when
     exactly one card fits: by a link already on it (or remembered), phone number or email, or else, for
-    apps without numbers, by a full name only one card has. Returns how many cards changed."""
+    apps without numbers, by a full name only one card has. rooms: only the people/chats with these rooms
+    (a new chat, a changed person); None: everything. Returns how many cards changed."""
     if not (ICLOUD_USER and ICLOUD_PASS):
         return 0
     contacts, _ = icloud_contacts(bare=True)
@@ -783,26 +821,30 @@ def link_pass(dry=False):
             by_user.setdefault(u, set()).add(c["id"])
         by_name.setdefault(name_key(c["n"]), set()).add(c["id"])
     cards = {c["id"]: c for c in contacts}
-    try:
-        remembered = json.load(open(LINKS_FILE))
-    except (FileNotFoundError, ValueError):
-        remembered = {}
-    uid_of = lambda href: href.rstrip("/").rsplit("/", 1)[-1].removesuffix(".vcf")
+    remembered = load_links()
     for c in contacts:  # remember what's on the cards now, and find cards by what was on them before
         key = uid_of(c["id"])
         remembered[key] = list(dict.fromkeys(remembered.get(key, []) + c.get("u", [])))
         for u in remembered[key]:
             by_user.setdefault(u, set()).add(c["id"])
 
-    dms = dm_rooms()
     people = (account_data(PEOPLE).get("people") or {})
+    if rooms is None:
+        dms = {r: d for r in matrix("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []) for d in [room_dm(r)] if d}
+        wanted = None
+    else:
+        wanted = set(rooms)
+        for p in people.values():  # a chat in a person brings the person's other chats along
+            if wanted & set(p.get("rooms") or []):
+                wanted |= set(p.get("rooms") or [])
+        dms = {r: d for r in wanted for d in [room_dm(r)] if d}
     units, taken = [], set()
     for p in people.values():  # a saved person: all their chats together
-        rooms = [r for r in p.get("rooms") or [] if r in dms]
         taken.update(p.get("rooms") or [])
-        if rooms:
-            names = [dms[r][1] for r in rooms] + ([p.get("name")] if p.get("nameSource") == "user" else [])
-            units.append(([dms[r][0] for r in rooms], names))
+        prs = [r for r in p.get("rooms") or [] if r in dms]
+        if prs:
+            names = [dms[r][1] for r in prs] + ([p.get("name")] if p.get("nameSource") == "user" else [])
+            units.append(([dms[r][0] for r in prs], names))
     for rid, (g, dn) in dms.items():  # chats not combined into a person
         if rid not in taken:
             units.append(([g], [dn]))
@@ -851,9 +893,32 @@ def link_pass(dry=False):
         except Exception as e:
             log(f"link {card['n']} failed: {e}")
     if not dry:
-        live = {uid_of(c["id"]) for c in contacts}
-        with open(LINKS_FILE, "w") as f:
-            json.dump({k: v for k, v in remembered.items() if k in live and v}, f)
+        save_links(remembered, contacts)
+    return changed
+
+
+def heal(contacts):
+    """Put back links and profiles that an edit on the iPhone dropped (from sky's memory of them).
+    Runs in every refresh, so an edited card is repaired within minutes. Returns how many cards changed."""
+    remembered = load_links()
+    prof = None
+    changed = 0
+    for c in contacts:
+        mem = remembered.get(uid_of(c["id"]), [])
+        if not mem:
+            continue
+        lost = [u for u in mem if u not in c.get("u", [])]
+        if not lost:
+            prof = load_profiles() if prof is None else prof
+            if {pf[0] for u in mem for pf in [profile_for(u, prof)] if pf} <= set(c.get("k", [])):
+                continue
+        try:
+            what = enrich_card(c["id"], mem, prof)
+            if what:
+                changed += 1
+                log(f"repaired {c['n']}: {', '.join(what)}")
+        except Exception as e:
+            log(f"repair {c['n']} failed: {e}")
     return changed
 
 
@@ -869,24 +934,103 @@ def main():
         if process_requests():
             refresh()
         return
-    last = last_link = 0
+    listen()
+
+
+# --- events: Matrix /sync instead of polling ----------------------------------
+# Wakes up when a chat appears or someone joins one (link that chat's card now), when the app
+# asks for a contact change (do it now), or when people are combined in the app (link them).
+# iCloud has no push, so cards are still read every REFRESH_SECONDS (edits repaired then), and a
+# full link pass runs once a day as a safety net.
+
+SYNC_FILE = os.path.join(os.path.dirname(STATE) or ".", "sync.json")
+SYNC_FILTER = json.dumps({
+    "presence": {"types": []},
+    "account_data": {"types": [PEOPLE, REQUESTS, AUTOREQ]},
+    "room": {"timeline": {"limit": 5, "types": ["m.room.member"]}, "state": {"types": ["m.room.member"], "lazy_load_members": True},
+             "ephemeral": {"types": []}, "account_data": {"types": []}},
+}, separators=(",", ":"))
+START_FILTER = json.dumps({"presence": {"types": []}, "account_data": {"types": []}, "room": {"rooms": []}}, separators=(",", ":"))
+
+
+def sync(since, filt, timeout_ms):
+    q = f"/_matrix/client/v3/sync?timeout={timeout_ms}&filter={urllib.parse.quote(filt)}" + (f"&since={urllib.parse.quote(since)}" if since else "")
+    url = f"{HS}{q}&user_id={urllib.parse.quote(USER)}"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {TOKEN}"})
+    with urllib.request.urlopen(req, timeout=timeout_ms / 1000 + 60) as r:
+        return json.loads(r.read())
+
+
+def joined_chats(resp):
+    """Rooms where you or someone from another app just joined (a new chat, or its contact arriving)."""
+    out = set()
+    for rid, room in (resp.get("rooms", {}).get("join") or {}).items():
+        for ev in (room.get("state", {}).get("events") or []) + (room.get("timeline", {}).get("events") or []):
+            sk = ev.get("state_key") or ""
+            if ev.get("type") == "m.room.member" and (ev.get("content") or {}).get("membership") == "join" \
+                    and (sk == USER or (GHOST.match(sk) and not sk.startswith("@fbh_"))):
+                out.add(rid)
+                break
+    return out
+
+
+def people_rooms():
+    return {pid: tuple(sorted(p.get("rooms") or [])) for pid, p in (account_data(PEOPLE).get("people") or {}).items()}
+
+
+def listen():
+    try:
+        since = json.load(open(SYNC_FILE)).get("since")
+    except (FileNotFoundError, ValueError):
+        since = None
+    if not since:  # start from now (a full first sync of thousands of rooms is far too heavy)
+        since = sync(None, START_FILTER, 0)["next_batch"]
+    refresh()
+    process_requests() and refresh()
+    last, last_link = time.time(), 0
+    known = people_rooms()
+    log("listening for new chats and requests")
     while True:
         try:
-            changed = process_requests()
-            if changed or time.time() - last > REFRESH_SECONDS:
+            resp = sync(since, SYNC_FILTER, 30000)
+            since = resp["next_batch"]
+            with open(SYNC_FILE, "w") as f:
+                json.dump({"since": since}, f)
+            types = {e.get("type") for e in (resp.get("account_data") or {}).get("events") or []}
+            if types & {REQUESTS, AUTOREQ} and process_requests():
                 refresh()
                 last = time.time()
-            if time.time() - last_link > LINK_SECONDS:
+            rooms = joined_chats(resp)
+            if PEOPLE in types:  # people combined or split in the app: link the ones that changed
+                now = people_rooms()
+                for pid, rs in now.items():
+                    if known.get(pid) != rs:
+                        rooms |= set(rs)
+                known = now
+            if rooms:
+                if link_pass(rooms=rooms):
+                    refresh()
+                    last = time.time()
+            if time.time() - last_link > LINK_SECONDS:  # the daily safety net
                 last_link = time.time()
                 if link_pass():
                     refresh()
+                    last = time.time()
+            if time.time() - last > REFRESH_SECONDS:
+                refresh()
+                last = time.time()
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:200]
+            log("sync error:", e.code, body)
+            if e.code == 400 or "M_UNKNOWN_POS" in body:  # the position is no longer valid: start from now
+                since = sync(None, START_FILTER, 0)["next_batch"]
+            time.sleep(5)
         except SystemExit as e:
             log(e)
             time.sleep(600)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log("error:", e)
-        time.sleep(POLL_SECONDS)
-
+            time.sleep(10)
 
 if __name__ == "__main__":
     main()

@@ -221,7 +221,9 @@ the "Ask Donna" App Intent and her notification buttons (push.md). Keep assistan
   **Tested both ways with Ilona 4 Dec; old `imessage` (BlueBubbles) bridge stopped, container removed,
   dropped from COMPOSE_PROFILES** (its data/registration kept: `docker compose --profile imessage up -d
   imessage` brings it back if the Air is still around). The 28 old BlueBubbles rooms keep their history
-  but are dead for sending; new chats get new imessage2 rooms. MacBook Air can retire.
+  but are dead for sending; new chats get new imessage2 rooms. MacBook Air can retire, BUT imessage2 presents itself to Apple as the Air
+  (its model + serial from hardware-key.txt): do not remove the Air from his Apple ID devices, erase or sell it
+  without planning a bridge re-login (`login external-key`). BlueBubbles/Docker/inbox-mac tunnel on it: safe to delete.
   **Old iMessage history (4 Dec):** the old bridge had 736 chats (723 DMs, 13 groups, 35,951 messages;
   `data/imessage/mautrix-imessage.db`). All marked read-only history with `fit.simas.inbox.archive`
   (source `imessage-bluebubbles`) by `server/imessage-history/mark-history.py` (idempotent; writes as the

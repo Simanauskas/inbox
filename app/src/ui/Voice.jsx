@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep, sendAnyway } from '../assistant.js'
+import { ask, confirm as confirmAction, choose as chooseAction, speechUrl, vadStep, sendAnyway, liveListen } from '../assistant.js'
 import { haptic } from '../native.js'
 import { sendLatestPhotos, LatestPhotos } from '../donnaPhotos.jsx'
 import { go } from '../router.js'
@@ -7,7 +7,8 @@ import { Icon, NetBadge } from './common.jsx'
 import { networkInfo } from '../networks.js'
 
 // Voice mode: talk to the assistant (Action Button → "Ask Donna", or the mic in the Inbox header).
-// Listens straight away and stops by itself when he stops talking; the reply is spoken (sky makes the
+// Listens straight away and stops by itself when he stops talking (sky hears that from the recording it
+// gets live, and sends back the words so far, shown as he speaks); the reply is spoken (sky makes the
 // voice) and shown. Messages and money requests come back as a card he confirms with a tap or a
 // spoken "taip" / "ne". Like the best assistants: one clear state at a time (listening → thinking →
 // speaking), what it heard shown, a sound and a tap of the phone when it starts and stops listening,
@@ -54,6 +55,7 @@ export default function Voice({ client, onClose }) {
   const [err, setErr] = useState(null)
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')
+  const [partial, setPartial] = useState('') // his words so far, while he is still talking
   const orb = useRef(null)
   const live = useRef({}) // stream, recorder, timer, audio, closeTimer
   const alive = useRef(true)
@@ -96,7 +98,15 @@ export default function Voice({ client, onClose }) {
     const mimeType = REC_TYPES.find((t) => window.MediaRecorder?.isTypeSupported?.(t))
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
     const chunks = []
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+    setPartial('')
+    // live: every piece goes to sky, which says when he is done and what it heard so far
+    const stream_ = liveListen(client, (r) => {
+      if (!alive.current || live.current.recorder !== recorder) return
+      if (r.partial) setPartial(r.partial)
+      if (r.state === 'end') finish(true)
+      else if (r.state === 'nothing') finish(false)
+    })
+    recorder.ondataavailable = (e) => { if (e.data.size) { chunks.push(e.data); stream_.send(e.data) } }
     // how loud is it, every 50 ms: drives the orb and the end-of-speech check
     const c = ctx()
     const analyser = c?.createAnalyser()
@@ -116,7 +126,8 @@ export default function Voice({ client, onClose }) {
       if (orb.current) orb.current.style.setProperty('--level', Math.min(1, rms * 9).toFixed(3))
       vad = vadStep(vad, rms, Date.now())
       if (vad.event === 'end') finish(true)
-      else if (vad.event === 'nothing') finish(sendAnyway(vad.peak) ? 'unsure' : false)
+      // sky decides "nothing" while the live upload works (here the meter may just be dead)
+      else if (vad.event === 'nothing' && stream_.broken) finish(sendAnyway(vad.peak) ? 'unsure' : false)
     }, 50)
     live.current = { stream, recorder, timer }
     recorder.start(250)
@@ -126,7 +137,7 @@ export default function Voice({ client, onClose }) {
 
     function finish(send) {
       const l = live.current
-      if (l.recorder !== recorder) return
+      if (l.recorder !== recorder || recorder.state === 'inactive') return // sky and the meter may both say "done"
       clearInterval(timer)
       if (orb.current) orb.current.style.setProperty('--level', '0')
       recorder.onstop = () => {
@@ -135,12 +146,15 @@ export default function Voice({ client, onClose }) {
         earcon('stop')
         haptic('light')
         if (!send || !chunks.length) {
+          setPartial('')
           setPhase('idle') // nothing said: a card on screen keeps its buttons
-          setErr(chunks.length ? 'I didn’t hear anything. Tap the mic and try again.' : 'The microphone gave no sound. Tap the mic and try again.')
+          if (!chunks.length) setErr('The microphone gave no sound. Tap the mic and try again.')
+          else if (!turnRef.current) { onClose(); return } // pressed by mistake: just go away
           if (!turnRef.current?.confirm) closeSoon()
           return
         }
-        run(ask(client, new Blob(chunks, { type: recorder.mimeType || chunks[0].type })))
+        const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0].type })
+        run(stream_.final().catch(() => ask(client, blob)))
       }
       recorder.stop()
     }
@@ -164,6 +178,14 @@ export default function Voice({ client, onClose }) {
       return
     }
     if (!alive.current) return
+    setPartial('')
+    // nothing was said (a press by mistake): no answer; close if that was all
+    if (r.dismissed) {
+      setPhase('idle')
+      if (!turnRef.current) onClose()
+      else if (!turnRef.current.confirm) closeSoon()
+      return
+    }
     // a spoken "taip" to a photo card: the server asks the app to attach and send the photos now
     for (const d of r.do || []) {
       if (d.send_photo) {
@@ -255,10 +277,11 @@ export default function Voice({ client, onClose }) {
       </header>
 
       <div className="vm-body">
-        {turn?.heard ? <p className="vm-heard">“{turn.heard}”</p> : null}
+        {partial && (phase === 'listening' || phase === 'thinking') ? <p className="vm-heard live">“{partial}”</p>
+          : turn?.heard ? <p className="vm-heard">“{turn.heard}”</p> : null}
         {turn?.say && phase !== 'thinking' ? <p className="vm-say">{turn.say}</p> : null}
         {err && <p className="vm-err">{err}</p>}
-        {!turn && phase === 'listening' && (
+        {!turn && !partial && phase === 'listening' && (
           <div className="vm-examples muted">
             <p>Try:</p>
             <p>„Parašyk Ilonai, kad vėluoju 5 minutes“</p>

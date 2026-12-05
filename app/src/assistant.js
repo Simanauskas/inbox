@@ -33,6 +33,38 @@ export function choose(client, choice) {
 
 export const speechUrl = (path) => (path ? ASSISTANT_URL + path : null)
 
+// --- live listening: the recording goes to sky every 250 ms while he talks ---
+// Sky decides from the sound itself when he has finished (the meter below is often dead on iOS, and then the
+// app used to record a fixed 8 s) and sends back the words so far. Each answer: { state: 'wait' | 'speaking' |
+// 'end' | 'nothing', partial }. final() then answers like ask(). If any upload fails (offline, an older server)
+// `broken` is set and the caller sends the whole recording with ask() instead, as before.
+export function liveListen(client, onUpdate, post_ = post) {
+  const sid = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`).replace(/[^\w-]/g, '')
+  let seq = 0
+  let chain = Promise.resolve()
+  const self = {
+    broken: false,
+    send(blob) {
+      const n = seq++
+      chain = chain.then(async () => {
+        if (self.broken) return
+        try {
+          onUpdate(await post_(client, `/listen?sid=${sid}&seq=${n}`, blob, blob.type || 'audio/mp4'))
+        } catch {
+          self.broken = true
+        }
+      })
+      return chain
+    },
+    async final() {
+      await chain
+      if (self.broken) throw new Error('live listening broke off')
+      return post_(client, `/listen?sid=${sid}&final=1`, new Blob([]), 'audio/mp4')
+    },
+  }
+  return self
+}
+
 // --- listening: when did he start and stop talking? (simple energy-based end-of-speech) ---
 // The first quarter second sets the room's noise level (its QUIETEST frame, capped, so talking straight
 // away can't make his own voice the "noise"); speech is clearly louder than that; after he has spoken,

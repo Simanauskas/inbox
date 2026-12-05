@@ -222,6 +222,23 @@ def messages(conn, rooms, since, limit=None, newest=False):
 
 # --- Claude ------------------------------------------------------------------
 
+def run_seats(args, env, **kw):
+    """Run the Claude CLI on his subscription seat; if that seat is at its usage limit, retry once on the
+    fallback seat (CLAUDE_CODE_OAUTH_TOKEN_FALLBACK, a second account's subscription). Seats only: any API
+    key is stripped, so this never bills pay-as-you-go."""
+    toks = [t for t in (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"), os.environ.get("CLAUDE_CODE_OAUTH_TOKEN_FALLBACK")) if t]
+    r = None
+    for i, t in enumerate(toks):
+        e = {k: v for k, v in env.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")}
+        e["CLAUDE_CODE_OAUTH_TOKEN"] = t
+        r = subprocess.run(args, env=e, **kw)
+        if r.returncode != 0 and i + 1 < len(toks) and "limit" in (str(r.stderr or "") + str(r.stdout or "")).lower():
+            print("claude: main seat at its limit, using the fallback seat", flush=True)
+            continue
+        break
+    return r
+
+
 def claude_bin():
     try:
         versions = sorted(os.listdir(CLAUDE_DIR), key=lambda v: [int(x) if x.isdigit() else 0 for x in re.split(r"[.-]", v)])
@@ -233,7 +250,7 @@ def claude_bin():
 def claude(system, user, timeout=240):
     env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp/claude-home", "DISABLE_AUTOUPDATER": "1",
            "CLAUDE_CODE_OAUTH_TOKEN": os.environ["CLAUDE_CODE_OAUTH_TOKEN"]}
-    r = subprocess.run([claude_bin(), "-p", "--model", CLAUDE_MODEL, "--tools", "", "--no-session-persistence",
+    r = run_seats([claude_bin(), "-p", "--model", CLAUDE_MODEL, "--tools", "", "--no-session-persistence",
                         "--system-prompt", system], input=user, capture_output=True, text=True, timeout=timeout, env=env)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout or "claude failed").strip()[:200])

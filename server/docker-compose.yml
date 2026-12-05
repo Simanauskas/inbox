@@ -164,6 +164,7 @@ services:
       SELF_NAMES: ${SUGGEST_SELF_NAMES:-}   # his own name(s): his chat with himself is never learned from
       # Claude writes the suggestions on his subscription: token from `claude setup-token`
       CLAUDE_CODE_OAUTH_TOKEN: ${SUGGEST_CLAUDE_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK: ${CLAUDE_FALLBACK_TOKEN:-}   # second seat when the first is at its limit
       CLAUDE_MODEL: ${SUGGEST_CLAUDE_MODEL:-sonnet}
     volumes:
       - ./suggest/suggest.py:/app/suggest.py:ro
@@ -189,6 +190,7 @@ services:
       PG_USER: inbox_reader
       PG_PASSWORD: ${PEOPLE_DB_PASSWORD:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${SUGGEST_CLAUDE_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK: ${CLAUDE_FALLBACK_TOKEN:-}   # second seat when the first is at its limit
       CLAUDE_MODEL: ${PEOPLE_CLAUDE_MODEL:-sonnet}
       NIGHT_UTC: ${PEOPLE_NIGHT_UTC:-01:30}
     volumes:
@@ -211,6 +213,7 @@ services:
       USER_ID: "@${ADMIN_USER}:${SERVER_NAME}"
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
       CLAUDE_CODE_OAUTH_TOKEN: ${SUGGEST_CLAUDE_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN_FALLBACK: ${CLAUDE_FALLBACK_TOKEN:-}   # second seat when the first is at its limit
       CLAUDE_MODEL: ${SUGGEST_CLAUDE_MODEL:-sonnet}
     volumes:
       - ./transcribe/transcribe.py:/app/transcribe.py:ro

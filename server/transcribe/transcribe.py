@@ -112,6 +112,23 @@ def is_voice(ev, requested=False):
 
 # --- Claude clean-up (text only) ------------------------------------------------------
 
+def run_seats(args, env, **kw):
+    """Run the Claude CLI on his subscription seat; if that seat is at its usage limit, retry once on the
+    fallback seat (CLAUDE_CODE_OAUTH_TOKEN_FALLBACK, a second account's subscription). Seats only: any API
+    key is stripped, so this never bills pay-as-you-go."""
+    toks = [t for t in (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"), os.environ.get("CLAUDE_CODE_OAUTH_TOKEN_FALLBACK")) if t]
+    r = None
+    for i, t in enumerate(toks):
+        e = {k: v for k, v in env.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")}
+        e["CLAUDE_CODE_OAUTH_TOKEN"] = t
+        r = subprocess.run(args, env=e, **kw)
+        if r.returncode != 0 and i + 1 < len(toks) and "limit" in (str(r.stderr or "") + str(r.stdout or "")).lower():
+            print("claude: main seat at its limit, using the fallback seat", flush=True)
+            continue
+        break
+    return r
+
+
 def claude_bin():
     try:
         v = sorted(os.listdir(CLAUDE_DIR), key=lambda x: [int(p) if p.isdigit() else 0 for p in re.split(r"[.-]", x)])
@@ -137,7 +154,7 @@ def cleanup(text, system=CLEANUP, lo=0.5, hi=1.6):
         return text
     env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp/claude-home", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_OAUTH_TOKEN": token}
     try:
-        r = subprocess.run([exe, "-p", "--model", os.environ.get("CLAUDE_MODEL", "sonnet"), "--tools", "", "--no-session-persistence",
+        r = run_seats([exe, "-p", "--model", os.environ.get("CLAUDE_MODEL", "sonnet"), "--tools", "", "--no-session-persistence",
                             "--system-prompt", system], input=text, capture_output=True, text=True, timeout=90, env=env)
         out = r.stdout.strip()
         # a clean-up never changes the length much; anything else is a refusal or a ramble

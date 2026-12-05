@@ -22,7 +22,7 @@ import PeoplePage from './ui/People.jsx'
 import Voice from './ui/Voice.jsx'
 import { Icon, Toaster } from './ui/common.jsx'
 import { back, go, openFresh, takeFresh, setHomeUnder } from './router.js'
-import { desktop, desktopBadge, desktopNotify, onDesktopAction } from './desktop.js'
+import { desktop, desktopBadge, desktopNotify, onDesktopAction, dropMacWebPush } from './desktop.js'
 
 const desktopQueue = [] // Mac app: messages from one sync, notified together
 
@@ -288,6 +288,14 @@ function Main({ session, onLogout }) {
     p?.catch?.(() => {})
     desktopBadge(totalUnread)
   }, [totalUnread])
+
+  // Mac app: no second notification from Safari's push registration (once per launch)
+  const droppedWebPush = useRef(false)
+  useEffect(() => {
+    if (!client.synced || droppedWebPush.current) return
+    droppedWebPush.current = true
+    dropMacWebPush(client).catch(() => { droppedWebPush.current = false })
+  }, [client.synced])
 
   // Chats the list doesn't show (bridge bot chats, spaces) still count as unread on the
   // server, which sets the number on notifications and the app icon. Mark them read.

@@ -25,3 +25,18 @@ export function desktopNotify({ id, title, body, roomId, hash, choices }) {
 // what he did with a notification or the menu: { hash } open a chat, { roomId, reply } a typed reply,
 // { roomId, choice } one of Donna's buttons, { donna: true } Ask Donna
 export const onDesktopAction = (fn) => (desktop ? desktop.onAction(fn) : () => {})
+
+// The Mac app notifies by itself. A browser push registration from a Mac (Safari, or the old Dock
+// web app) would show every message a second time, so the Mac app removes those when it starts.
+// The iPhone app's and other browsers' registrations are left alone.
+export async function dropMacWebPush(client) {
+  if (!desktop) return 0
+  let n = 0
+  const { pushers = [] } = await client.api('GET', '/_matrix/client/v3/pushers')
+  for (const p of pushers) {
+    if (p.kind !== 'http' || p.device_display_name !== 'Mac' || !p.data?.endpoint) continue
+    await client.setPusher({ kind: null, app_id: p.app_id, pushkey: p.pushkey })
+    n++
+  }
+  return n
+}
